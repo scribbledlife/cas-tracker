@@ -1,0 +1,10 @@
+node_modules/
+.next/
+data/
+backups/
+next-env.d.ts
+*.tsbuildinfo
+.env*
+*.log
+.claude/
+.code-review-graph/
