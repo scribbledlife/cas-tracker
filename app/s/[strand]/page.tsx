@@ -73,7 +73,7 @@ export default async function SectionPage({ params, searchParams }: { params: Pr
           <ul className="cards">
             {cards.map(({ t, items, minutes, end }) => (
               <li key={t.id}>
-                <a href={`/t/${t.id}`} className="card">
+                <a href={`/t/${t.id}`} className="card bracket">
                   <h2>{t.title}</h2>
                   <span className="muted">{fmtDay(t.start)} - {fmtDay(end)} / {items} evidence{t.project && ' / CAS project'}</span>
                   <Meter minutes={minutes} goal={t.goal * t.weeks} label="Hours" />
@@ -82,7 +82,7 @@ export default async function SectionPage({ params, searchParams }: { params: Pr
               </li>
             ))}
           </ul>
-        ) : <p className="empty">Nothing here yet. Create your first experience.</p>}
+        ) : <div className="void"><span className="void-tag">[ EMPTY ]</span><p>Nothing in {sectionName(section)} yet. Create your first experience.</p></div>}
       </main>
       <Status err={sp.err} ok={sp.ok} />
     </div>

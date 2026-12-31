@@ -4,7 +4,7 @@ import { allEvidence, CATEGORIES, MIME } from '@/lib/evidence'
 import { findTracker, outcomes } from '@/lib/tracker'
 import { daysBetween, fmtDay, fmtHours, fmtWeek, today, weekOf, weekRange } from '@/lib/weeks'
 import { deleteLog, saveLog, saveReflection } from '../../actions'
-import { ConfirmButton, GuardedForm, MinutesField } from '../../client'
+import { ConfirmButton, GuardedForm, MinutesField, WeekKeys } from '../../client'
 import { Header, Meter, OutcomeBoxes, OutcomeList, Status, type Params } from '../../ui'
 
 export const dynamic = 'force-dynamic'
@@ -55,6 +55,7 @@ export default async function TrackerPage({ params, searchParams }: { params: Pr
   return (
     <div className="app">
       <Header t={t} tab="tracker" />
+      <WeekKeys weeks={Math.min(8, t.weeks)} base={base} tab={reflect ? '&tab=reflect' : ''} />
       <aside aria-label="Weeks">
         <h2>Weeks</h2>
         <ul className="rail">
@@ -64,7 +65,7 @@ export default async function TrackerPage({ params, searchParams }: { params: Pr
             return (
               <li key={w}>
                 <a href={`${base}?week=${w}${reflect ? '&tab=reflect' : ''}`} className={cls} aria-current={w === week ? 'true' : undefined}>
-                  <span>{fmtWeek(w)} {w === current && <b className="now">NOW</b>}</span>
+                  <span>{w <= 8 && <kbd className="key" aria-hidden="true">{w}</kbd>} {fmtWeek(w)} {w === current && <b className="now">NOW</b>}</span>
                   <span className="blocks" aria-hidden="true">{[0, 1, 2, 3].map((i) => <i key={i} className={i < filled ? 'on' : ''} />)}</span>
                   <span className="sr">{text}</span>
                   <span>{fmtHours(minutesIn(w))}H</span>
@@ -98,7 +99,7 @@ export default async function TrackerPage({ params, searchParams }: { params: Pr
           </GuardedForm>
         ) : (
           <>
-            <form action={saveLog} key={editing?.id ?? `new-${week}-${logs.length}`} className="row">
+            <form action={saveLog} key={editing?.id ?? `new-${week}-${logs.length}`} className="row log-form">
               <input type="hidden" name="tracker" value={t.id} />
               <input type="hidden" name="id" value={editing?.id ?? ''} />
               <input type="hidden" name="week" value={week} />

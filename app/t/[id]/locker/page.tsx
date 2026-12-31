@@ -4,7 +4,7 @@ import { findTracker, outcomes, type Outcome } from '@/lib/tracker'
 import { fmtDay, fmtWeek, today } from '@/lib/weeks'
 import { purgeEvidence, restoreEvidence, saveEvidence, trashEvidence } from '../../../actions'
 import { ConfirmButton } from '../../../client'
-import { Header, OutcomeBoxes, Status, type Params } from '../../../ui'
+import { Header, OutcomeBoxes, OutcomeList, Status, type Params } from '../../../ui'
 
 export const dynamic = 'force-dynamic'
 
@@ -54,6 +54,13 @@ export default async function LockerPage({ params, searchParams }: { params: Pro
     const next = { cat: sp.cat ?? '', week: sp.week ?? '', lo: sp.lo ?? '', q: sp.q ?? '', ...change }
     return new URLSearchParams(Object.entries(next).filter(([, v]) => v)).toString()
   }
+  const inspect = (id: string) => `${base}?${[inTrash ? 'trash=1' : link({}), `sel=${id}`].filter(Boolean).join('&')}`
+
+  const filtered = Boolean(sp.cat || sp.week || sp.lo || sp.q)
+  const files = items.filter((e) => e.storage_key)
+  const bytes = files.reduce((s, e) => s + (e.size ?? 0), 0)
+  const covered = new Set(items.flatMap((e) => e.lo)).size
+  const emptyText = inTrash ? 'Trash is empty.' : active.length ? 'Nothing matches these filters.' : 'No evidence yet. Add a file, link or note.'
 
   return (
     <div className="app">
@@ -89,92 +96,126 @@ export default async function LockerPage({ params, searchParams }: { params: Pro
           <li><a href={`${base}?trash=1`} aria-current={inTrash ? 'true' : undefined}><span>Trash</span><span>{trash.length}</span></a></li>
         </ul>
       </aside>
-      <main>
-        <div className="bar">
-          <div className="actions">
-            <a href={`${base}?add=file`} className="btn">+ File</a>
-            <a href={`${base}?add=link`} className="btn">+ Link</a>
-            <a href={`${base}?add=note`} className="btn">+ Note</a>
+      <main className="lk">
+        <section className="lk-list" aria-label="Evidence">
+          <div className="bar">
+            <div className="actions">
+              <a href={`${base}?add=file`} className="btn">+ File</a>
+              <a href={`${base}?add=link`} className="btn">+ Link</a>
+              <a href={`${base}?add=note`} className="btn">+ Note</a>
+            </div>
           </div>
-          {!inTrash && <a href={`/api/pack?t=${t.id}&${link({})}`} className="btn primary">Download pack ({items.length})</a>}
-        </div>
 
-        {add ? (
-          add === 'file'
-            ? <form action={`/api/evidence?t=${t.id}`} method="post" encType="multipart/form-data" className="stack"><Fields tracker={t.id} type={add} all={los} /></form>
-            : <form action={saveEvidence} key={add} className="stack"><Fields tracker={t.id} type={add} all={los} /></form>
-        ) : (
-          <>
-            {!inTrash && (
-              <form className="row" method="get" key={link({})}>
-                {sp.cat && <input type="hidden" name="cat" value={sp.cat} />}
-                {sp.lo && <input type="hidden" name="lo" value={sp.lo} />}
-                <label>Week{' '}
-                  <select name="week" defaultValue={sp.week ?? ''}>
-                    <option value="">All</option>
-                    <option value="PRE">Before start</option>
-                    {Array.from({ length: t.weeks }, (_, i) => <option key={i} value={i + 1}>Week {i + 1}</option>)}
-                    <option value="POST">After end</option>
-                  </select>
-                </label>
-                <label className="grow">Find <input type="search" name="q" defaultValue={sp.q} /></label>
-                <button>Filter</button>
-                <a href={base} className="btn">Clear</a>
-              </form>
-            )}
+          {add ? (
+            add === 'file'
+              ? <form action={`/api/evidence?t=${t.id}`} method="post" encType="multipart/form-data" className="stack"><Fields tracker={t.id} type={add} all={los} /></form>
+              : <form action={saveEvidence} key={add} className="stack"><Fields tracker={t.id} type={add} all={los} /></form>
+          ) : (
+            <>
+              {!inTrash && (
+                <form className="row" method="get" key={link({})}>
+                  {sp.cat && <input type="hidden" name="cat" value={sp.cat} />}
+                  {sp.lo && <input type="hidden" name="lo" value={sp.lo} />}
+                  <label>Week{' '}
+                    <select name="week" defaultValue={sp.week ?? ''}>
+                      <option value="">All</option>
+                      <option value="PRE">Before start</option>
+                      {Array.from({ length: t.weeks }, (_, i) => <option key={i} value={i + 1}>Week {i + 1}</option>)}
+                      <option value="POST">After end</option>
+                    </select>
+                  </label>
+                  <label className="grow">Find <input type="search" name="q" defaultValue={sp.q} /></label>
+                  <button>Filter</button>
+                  <a href={base} className="btn">Clear</a>
+                </form>
+              )}
 
-            {sel && (
-              <section className="detail" aria-label="Selected item">
-                {sp.edit === '1' ? (
-                  <form action={saveEvidence} key={sel.id} className="stack"><Fields tracker={t.id} type={sel.item_type} e={sel} all={los} /></form>
-                ) : (
-                  <>
-                    <h2>{sel.title}</h2>
-                    <p className="muted">{sel.date} / {fmtWeek(sel.week)} / {sel.category}{sel.original_name && ` / ${sel.original_name} (${(sel.size! / 1048576).toFixed(2)} MB)`}</p>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    {isImage(sel.mime_type) && <img src={`/api/evidence/${sel.id}`} alt={sel.title} />}
-                    {sel.description && <p className="pre">{sel.description}</p>}
-                    <p className="muted">{sel.lo.map((n) => los.find((o) => o.id === n)!).map((o) => `${o.id}. ${o.label}`).join(' / ') || 'No outcomes tagged'}</p>
-                    <form className="actions">
-                      <input type="hidden" name="tracker" value={t.id} />
-                      <input type="hidden" name="id" value={sel.id} />
-                      {sel.storage_key && <a href={`/api/evidence/${sel.id}`} target="_blank" className="btn">Open file</a>}
-                      {sel.url && <a href={sel.url} target="_blank" rel="noreferrer" className="btn">Open link</a>}
-                      {sel.trashed ? (
-                        <>
-                          <button formAction={restoreEvidence}>Restore</button>
-                          <ConfirmButton ask="Delete forever? The file is erased and cannot be recovered." formAction={purgeEvidence} className="danger">Delete forever</ConfirmButton>
-                        </>
-                      ) : (
-                        <>
-                          <a href={`${base}?sel=${sel.id}&edit=1`} className="btn">Edit</a>
-                          <button formAction={trashEvidence} className="danger">Trash</button>
-                        </>
-                      )}
-                    </form>
-                  </>
-                )}
-              </section>
-            )}
-
-            {items.length ? (
-              <table>
-                <thead><tr><th>Date</th><th>Type</th><th>Title</th><th>LO</th><th>Week</th></tr></thead>
-                <tbody>
+              {items.length ? (
+                <ul className="ecards">
                   {items.map((e) => (
-                    <tr key={e.id} className={e.id === sel?.id ? 'selected' : ''}>
-                      <td>{fmtDay(e.date)}</td>
-                      <td>{e.category}</td>
-                      <td className="wide"><a href={`${base}?${inTrash ? 'trash=1' : link({})}&sel=${e.id}`}>{e.title}</a></td>
-                      <td>{e.lo.join(',') || '-'}</td>
-                      <td>{fmtWeek(e.week)}</td>
-                    </tr>
+                    <li key={e.id}>
+                      <a href={inspect(e.id)} className="bracket ecard" aria-current={e.id === sel?.id ? 'true' : undefined}>
+                        {isImage(e.mime_type) && <img src={`/api/evidence/${e.id}`} alt="" loading="lazy" className="thumb" />}
+                        <span className="ecard-top"><span>{e.category}</span><span>{fmtWeek(e.week)}</span></span>
+                        <span className="ecard-title">{e.title}</span>
+                        <span className="muted">{fmtDay(e.date)}{e.original_name && ` / ${e.original_name}`}</span>
+                        <span className="ecard-lo">
+                          {e.lo.length ? e.lo.map((n) => <span key={n} className="tag">LO{n}</span>) : <span className="muted">No outcome tagged</span>}
+                        </span>
+                      </a>
+                    </li>
                   ))}
-                </tbody>
-              </table>
-            ) : <p className="empty">{inTrash ? 'Trash is empty.' : active.length ? 'Nothing matches these filters.' : 'No evidence yet. Add a file, link or note.'}</p>}
-          </>
-        )}
+                </ul>
+              ) : <div className="void"><span className="void-tag">[ EMPTY ]</span><p>{emptyText}</p></div>}
+            </>
+          )}
+        </section>
+
+        <aside className="dock lk-side" aria-label="Inspector">
+          <section>
+            {!sel ? (
+              <div className="void"><span className="void-tag">[ NO SELECTION ]</span><p>Select an item to see its details, outcomes and file.</p></div>
+            ) : sp.edit === '1' ? (
+              <form key={sel.id} action={saveEvidence} className="stack"><Fields tracker={t.id} type={sel.item_type} e={sel} all={los} /></form>
+            ) : (
+              <div className="insp">
+                <h2>{sel.title}</h2>
+                <p className="muted">{sel.date} / {fmtWeek(sel.week)} / {sel.category}</p>
+                {sel.original_name && <p className="muted">{sel.original_name} ({(sel.size! / 1048576).toFixed(2)} MB)</p>}
+                {sel.trashed && <p className="bad">In Trash</p>}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {isImage(sel.mime_type) && <img src={`/api/evidence/${sel.id}`} alt={sel.title} />}
+                {sel.description && <p className="pre">{sel.description}</p>}
+                <p className="label">Outcomes</p>
+                <OutcomeList all={los} lit={sel.lo} />
+                <form className="actions">
+                  <input type="hidden" name="tracker" value={t.id} />
+                  <input type="hidden" name="id" value={sel.id} />
+                  {sel.storage_key && <a href={`/api/evidence/${sel.id}`} target="_blank" className="btn">Open file</a>}
+                  {sel.url && <a href={sel.url} target="_blank" rel="noreferrer" className="btn">Open link</a>}
+                  {sel.trashed ? (
+                    <>
+                      <button formAction={restoreEvidence}>Restore</button>
+                      <ConfirmButton ask="Delete forever? The file is erased and cannot be recovered." formAction={purgeEvidence} className="danger">Delete forever</ConfirmButton>
+                    </>
+                  ) : (
+                    <>
+                      <a href={`${base}?sel=${sel.id}&edit=1`} className="btn">Edit</a>
+                      <button formAction={trashEvidence} className="danger">Trash</button>
+                    </>
+                  )}
+                </form>
+              </div>
+            )}
+          </section>
+
+          <section className="bracket" aria-labelledby="pk">
+            <h2 id="pk">Pack preview</h2>
+            {inTrash ? (
+              <p className="muted">Trash is not in packs. Restore items to include them.</p>
+            ) : (
+              <>
+                <dl className="kv">
+                  <div><dt>Items</dt><dd>{items.length}</dd></div>
+                  <div><dt>Files</dt><dd>{files.length} ({(bytes / 1048576).toFixed(1)} MB)</dd></div>
+                  <div><dt>Links</dt><dd>{items.filter((e) => e.item_type === 'link').length}</dd></div>
+                  <div><dt>Notes</dt><dd>{items.filter((e) => e.item_type === 'note').length}</dd></div>
+                  <div><dt>Outcomes</dt><dd>{covered}/7</dd></div>
+                  <div><dt>Includes</dt><dd>{filtered ? 'index.md' : 'index.md, journal.md'}</dd></div>
+                </dl>
+                {items.length > 0 && (
+                  <ul className="pk-list">
+                    {items.slice(0, 6).map((e) => <li key={e.id}>{e.title}</li>)}
+                    {items.length > 6 && <li className="muted">+ {items.length - 6} more</li>}
+                  </ul>
+                )}
+                {items.length ? (
+                  <a href={`/api/pack?t=${t.id}&${link({})}`} className="btn primary">Compile pack ({items.length})</a>
+                ) : <p className="muted">Nothing to compile.</p>}
+              </>
+            )}
+          </section>
+        </aside>
       </main>
       <Status err={sp.err} ok={sp.ok}>{los.filter((o) => active.some((e) => e.lo.includes(o.id))).length}/7 OUTCOMES COVERED</Status>
     </div>

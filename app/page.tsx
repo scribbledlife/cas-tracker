@@ -56,7 +56,7 @@ export default async function Home() {
             const word = s === 'project' ? 'project' : 'experience'
             return (
               <li key={s}>
-                <a href={`/s/${s}`} className={`tile ${n ? '' : 'idle'}`}>
+                <a href={`/s/${s}`} className={`tile bracket ${n ? '' : 'idle'}`}>
                   <Icon name={s} />
                   <h2>{sectionName(s)}</h2>
                   <span className="muted">{n ? count(n, word) : 'none yet'}</span>

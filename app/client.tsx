@@ -30,3 +30,19 @@ export function MinutesField({ initial }: { initial: number }) {
     </div>
   )
 }
+
+// Keys 1-8 jump to a week. Ignored while typing or with a modifier held.
+export function WeekKeys({ weeks, base, tab }: { weeks: number; base: string; tab: string }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target instanceof Element ? e.target : null
+      if (e.metaKey || e.ctrlKey || e.altKey || el?.closest('input, textarea, select, [contenteditable]')) return
+      const n = Number(e.key)
+      if (!Number.isInteger(n) || n < 1 || n > weeks) return
+      location.assign(`${base}?week=${n}${tab}`)
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [weeks, base, tab])
+  return null
+}
