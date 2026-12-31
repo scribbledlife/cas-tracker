@@ -4,7 +4,7 @@ import { allEvidence, CATEGORIES, MIME } from '@/lib/evidence'
 import { findTracker, outcomes, sectionName } from '@/lib/tracker'
 import { fmtDay, fmtHours, fmtWeek, today, weekOf, weekRange } from '@/lib/weeks'
 import { deleteLog, saveLog, saveReflection } from '../../actions'
-import { ConfirmButton, GuardedForm, MinutesField, WeekKeys } from '../../client'
+import { ConfirmButton, GuardedForm, MinutesField, SourceField, WeekKeys } from '../../client'
 import { EvidenceCard, Header, Leds, Meter, OutcomeBoxes, OutcomeList, Status, telemetry, TrackerNav, type Params } from '../../ui'
 
 export const dynamic = 'force-dynamic'
@@ -96,15 +96,13 @@ export default async function TrackerPage({ params, searchParams }: { params: Pr
           </GuardedForm>
         ) : (
           <>
-            <form action={saveLog} key={editing?.id ?? `new-${week}-${logs.length}`} className="row log-form">
+            <form action={saveLog} key={`${week}-${logs.length}`} className="row log-form">
               <input type="hidden" name="tracker" value={t.id} />
-              <input type="hidden" name="id" value={editing?.id ?? ''} />
               <input type="hidden" name="week" value={week} />
-              <label>Date <input type="date" name="date" required min={t.start} max={end} defaultValue={editing?.date ?? (week === current ? now : first)} /></label>
-              <MinutesField initial={editing?.minutes} />
-              <label className="grow">Task / build activity <input name="work" required defaultValue={editing?.work} /></label>
-              <button className="primary">{editing ? 'Update entry' : 'Commit to log'}</button>
-              {editing && <a href={`${base}?week=${week}`} className="btn">Cancel</a>}
+              <label>Date <input type="date" name="date" required min={t.start} max={end} defaultValue={week === current ? now : first} /></label>
+              <MinutesField />
+              <label className="grow">Task / build activity <input name="work" required /></label>
+              <button className="primary">Commit to log</button>
             </form>
             <div className="log">
               <table>
@@ -112,19 +110,38 @@ export default async function TrackerPage({ params, searchParams }: { params: Pr
                 <tbody>
                   {rows.map((l) => (
                     <tr key={l.id}>
-                      <td>{fmtDay(l.date)}</td>
-                      <td>{l.minutes}m</td>
-                      <td className="wide">{l.work}</td>
-                      <td>{t.strands.map((x) => <abbr key={x} title={sectionName(x)} className="strand">{x[0].toUpperCase()}</abbr>)}</td>
+                      {l === editing ? (
+                        <>
+                          <td><input form="edit" type="date" name="date" aria-label="Date" required min={t.start} max={end} defaultValue={l.date} /></td>
+                          <td><input form="edit" type="number" name="minutes" aria-label="Minutes" required min={1} max={1440} defaultValue={l.minutes} /></td>
+                          <td className="wide"><input form="edit" name="work" aria-label="Task / build activity" required autoFocus defaultValue={l.work} /></td>
+                        </>
+                      ) : (
+                        <>
+                          <td>{fmtDay(l.date)}</td>
+                          <td>{l.minutes}m</td>
+                          <td className="wide">{l.work}</td>
+                        </>
+                      )}
+                      <td>{t.strands.map((x) => <abbr key={x} title={sectionName(x)} className="strand">[{x[0].toUpperCase()}]</abbr>)}</td>
                       {/* Verified = the week has at least one piece of evidence behind it. */}
                       <td>{evidence.length ? <span className="good">[VERIFIED]</span> : <span className="muted">[NO EVIDENCE]</span>}</td>
                       <td>
-                        <form action={deleteLog} className="actions">
+                        <form id={l === editing ? 'edit' : undefined} action={l === editing ? saveLog : deleteLog} className="actions">
                           <input type="hidden" name="tracker" value={t.id} />
                           <input type="hidden" name="id" value={l.id} />
                           <input type="hidden" name="week" value={week} />
-                          <a href={`${base}?week=${week}&edit=${l.id}`} className="act">[EDIT]</a>
-                          <ConfirmButton ask="Delete this entry? This cannot be undone." className="act danger">[DELETE]</ConfirmButton>
+                          {l === editing ? (
+                            <>
+                              <button className="act">[SAVE]</button>
+                              <a href={`${base}?week=${week}`} className="act">[CANCEL]</a>
+                            </>
+                          ) : (
+                            <>
+                              <a href={`${base}?week=${week}&edit=${l.id}`} className="act">[EDIT]</a>
+                              <ConfirmButton ask="Delete this entry? This cannot be undone." className="act danger">[DELETE]</ConfirmButton>
+                            </>
+                          )}
                         </form>
                       </td>
                     </tr>
@@ -150,8 +167,7 @@ export default async function TrackerPage({ params, searchParams }: { params: Pr
                   <summary>[+ ATTACH NEW EVIDENCE]</summary>
                   <form action={`/api/evidence?${new URLSearchParams({ t: t.id, week: String(week), tab: reflect ? 'reflect' : '' })}`} method="post" encType="multipart/form-data" className="quick">
                     <label>Title <input name="title" required /></label>
-                    <label>File <input type="file" name="file" accept={Object.keys(MIME).map((x) => `.${x}`).join(',')} /></label>
-                    <label>Or link <input type="url" name="url" placeholder="https://" /></label>
+                    <SourceField accept={Object.keys(MIME).map((x) => `.${x}`).join(',')} />
                     <div className="pair">
                       <label>Date <input type="date" name="date" required min={first} max={last} defaultValue={week === current ? now : first} /></label>
                       <label>Category{' '}

@@ -7,7 +7,7 @@ export async function POST(req: Request) {
   const url = new URL(req.url).searchParams
   const t = await findTracker(url.get('t') ?? '')
   if (!t) return new Response('Not found', { status: 404 })
-  // A week means the quick form on the tracker page: go back there, and file is optional.
+  // A week means the quick form on the tracker page: go back there, and a link is allowed in place of a file.
   const week = url.get('week')
   const go = (to: Record<string, string>) => {
     const query = week ? { week, tab: url.get('tab') ?? '', ...(to.err ? { add: '1', err: to.err } : { ok: to.ok }) } : to
@@ -20,7 +20,8 @@ export async function POST(req: Request) {
     const v = parseEvidence(fd)
     const file = fd.get('file')
     if (week && !(file instanceof File && file.name)) {
-      return go({ sel: await insertEvidence(t, v.url ? 'link' : 'note', v), ok: 'Evidence saved' })
+      if (!v.url) throw new UserError('Choose a file or paste a link.')
+      return go({ sel: await insertEvidence(t, 'link', v), ok: 'Evidence saved' })
     }
     if (!(file instanceof File) || !file.size) throw new UserError('Pick a file that is not empty.')
     if (v.url) throw new UserError('Add a file or a link, not both.')

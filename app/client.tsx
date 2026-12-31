@@ -17,8 +17,42 @@ export function GuardedForm(props: ComponentProps<'form'>) {
   return <form {...props} onChange={() => { dirty.current = true }} onSubmit={() => { dirty.current = false }} />
 }
 
-export function MinutesField({ initial }: { initial?: number }) {
-  const [value, setValue] = useState(String(initial ?? ''))
+// The real input covers the whole box, so click, keyboard and drag-and-drop all still work.
+export function FileField({ accept, label, disabled }: { accept: string; label: string; disabled?: boolean }) {
+  const [name, setName] = useState('')
+  return (
+    <label>{label}
+      <span className="picker">
+        <span className="btn" aria-hidden="true">Choose file</span>
+        <span className="picker-name">{name || 'No file selected'}</span>
+        <input type="file" name="file" required accept={accept} disabled={disabled} onChange={(e) => {
+          const file = e.target.files?.[0]
+          setName(file?.name ?? '')
+          const category = e.target.form!.elements.namedItem('category') as HTMLSelectElement
+          if (file?.type.startsWith('image/') && !category.value) category.value = 'photo'
+        }} />
+      </span>
+    </label>
+  )
+}
+
+// The unused field is disabled, so the browser neither checks it nor sends it.
+export function SourceField({ accept }: { accept: string }) {
+  const [link, setLink] = useState(false)
+  return (
+    <>
+      <div className="actions" role="group" aria-label="Evidence source">
+        <button type="button" aria-pressed={!link} onClick={() => setLink(false)}>File</button>
+        <button type="button" aria-pressed={link} onClick={() => setLink(true)}>Link</button>
+      </div>
+      <div hidden={link}><FileField label="File (max 100 MB)" accept={accept} disabled={link} /></div>
+      <label hidden={!link}>Link <input type="url" name="url" required disabled={!link} placeholder="https://" /></label>
+    </>
+  )
+}
+
+export function MinutesField() {
+  const [value, setValue] = useState('')
   return (
     <div className="minutes">
       <label>Minutes <input type="number" name="minutes" required min={1} max={1440} value={value} onChange={(e) => setValue(e.target.value)} /></label>

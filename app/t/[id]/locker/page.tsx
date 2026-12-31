@@ -3,7 +3,7 @@ import { allEvidence, CATEGORIES, filterEvidence, isImage, MIME, type Evidence }
 import { findTracker, outcomes, sectionName, type Outcome } from '@/lib/tracker'
 import { fmtWeek, today } from '@/lib/weeks'
 import { purgeEvidence, restoreEvidence, saveEvidence, trashEvidence } from '../../../actions'
-import { ConfirmButton } from '../../../client'
+import { ConfirmButton, FileField } from '../../../client'
 import { EvidenceCard, Header, OutcomeBoxes, OutcomeList, Status, telemetry, TrackerNav, type Params } from '../../../ui'
 
 export const dynamic = 'force-dynamic'
@@ -14,7 +14,7 @@ function Fields({ tracker, type, e, all }: { tracker: string; type: string; e?: 
       <input type="hidden" name="tracker" value={tracker} />
       <input type="hidden" name="id" value={e?.id ?? ''} />
       <input type="hidden" name="type" value={type} />
-      {type === 'file' && !e && <label>File (max 100 MB) <input type="file" name="file" required accept={Object.keys(MIME).map((x) => `.${x}`).join(',')} /></label>}
+      {type === 'file' && !e && <FileField label="File (max 100 MB)" accept={Object.keys(MIME).map((x) => `.${x}`).join(',')} />}
       {type === 'link' && <label>Link <input type="url" name="url" required placeholder="https://" defaultValue={e?.url ?? ''} /></label>}
       <label>Title <input name="title" required defaultValue={e?.title} /></label>
       <div className="row flush">

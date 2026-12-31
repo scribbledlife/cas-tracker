@@ -18,6 +18,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       'Content-Type': item.mime_type!,
       'Content-Disposition': `${opensInline(item.mime_type) ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(item.original_name!)}`,
       'X-Content-Type-Options': 'nosniff',
+      ...(item.mime_type === 'image/svg+xml' && { 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:" }),
       'Cache-Control': 'private, no-store',
     },
   })

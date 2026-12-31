@@ -6,9 +6,10 @@ import { isDate, weekOf, type Week } from './weeks'
 export const CATEGORIES = ['photo', 'video', 'circuit', 'code', 'document', 'supervisor', 'other']
 export const MAX_BYTES = 100 * 1024 * 1024
 
-// Allowlist. HTML and SVG are left out on purpose: they can run scripts inside this app.
+// Allowlist. HTML is left out on purpose: it can run scripts inside this app.
+// SVG can too, so it is only ever shown through <img> (scripts never run there) and downloads when opened.
 export const MIME: Record<string, string> = {
-  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', heic: 'image/heic',
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', heic: 'image/heic', svg: 'image/svg+xml',
   mp4: 'video/mp4', mov: 'video/quicktime', pdf: 'application/pdf', zip: 'application/zip',
   doc: 'application/msword', xls: 'application/vnd.ms-excel', ppt: 'application/vnd.ms-powerpoint',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -18,8 +19,8 @@ export const MIME: Record<string, string> = {
 for (const ext of ['txt', 'md', 'csv', 'ino', 'c', 'h', 'cpp', 'py', 'js', 'ts', 'json', 'asc', 'gbr']) MIME[ext] = 'text/plain'
 for (const ext of ['sch', 'brd', 'fzz', 'kicad_sch', 'kicad_pcb', 'kicad_pro']) MIME[ext] = 'application/octet-stream'
 
-export const isImage = (mime: string | null) => /^image\/(jpeg|png|gif|webp)$/.test(mime ?? '')
-export const opensInline = (mime: string | null) => isImage(mime) || mime === 'video/mp4' || mime === 'application/pdf'
+export const isImage = (mime: string | null) => /^image\/(jpeg|png|gif|webp|svg\+xml)$/.test(mime ?? '')
+export const opensInline = (mime: string | null) => (isImage(mime) && mime !== 'image/svg+xml') || mime === 'video/mp4' || mime === 'application/pdf'
 
 export type Evidence = {
   id: string

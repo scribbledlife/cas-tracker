@@ -109,11 +109,11 @@ export function Status({ err, ok, tel }: { err?: string; ok?: string; tel: Telem
 
 export async function EvidenceCard({ e, href, selected }: { e: Evidence; href: string; selected?: boolean }) {
   const code = e.item_type === 'link' ? e.url : e.item_type === 'note' ? e.description || e.title
-    : e.mime_type === 'text/plain' ? await peekStored(e.storage_key!) : ''
+    : /^(text\/plain|application\/octet-stream)$/.test(e.mime_type ?? '') ? await peekStored(e.storage_key!) : ''
   return (
     <a href={href} className="ecard" aria-current={selected ? 'true' : undefined}>
       {isImage(e.mime_type) ? <img src={`/api/evidence/${e.id}`} alt="" loading="lazy" className="thumb" />
-        : code ? <pre className="thumb">{code}</pre>
+        : code && !code.includes('\0') ? <pre className="thumb">{code}</pre>
         : <span className="thumb ext">.{e.original_name?.split('.').pop()}</span>}
       <span className="ecard-top"><b>[{e.category}]</b><span>{fmtWeek(e.week)}</span></span>
       <span className="ecard-title">{e.title}</span>
