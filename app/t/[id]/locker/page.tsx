@@ -1,10 +1,10 @@
 import { notFound } from 'next/navigation'
 import { allEvidence, CATEGORIES, filterEvidence, isImage, MIME, type Evidence } from '@/lib/evidence'
-import { findTracker, outcomes, type Outcome } from '@/lib/tracker'
-import { fmtDay, fmtWeek, today } from '@/lib/weeks'
+import { findTracker, outcomes, sectionName, type Outcome } from '@/lib/tracker'
+import { fmtWeek, today } from '@/lib/weeks'
 import { purgeEvidence, restoreEvidence, saveEvidence, trashEvidence } from '../../../actions'
 import { ConfirmButton } from '../../../client'
-import { Header, OutcomeBoxes, OutcomeList, Status, type Params } from '../../../ui'
+import { EvidenceCard, Header, OutcomeBoxes, OutcomeList, Status, telemetry, TrackerNav, type Params } from '../../../ui'
 
 export const dynamic = 'force-dynamic'
 
@@ -62,10 +62,14 @@ export default async function LockerPage({ params, searchParams }: { params: Pro
   const covered = new Set(items.flatMap((e) => e.lo)).size
   const emptyText = inTrash ? 'Trash is empty.' : active.length ? 'Nothing matches these filters.' : 'No evidence yet. Add a file, link or note.'
 
+  const tel = await telemetry([t])
+
   return (
     <div className="app">
-      <Header t={t} tab="locker" />
-      <aside aria-label="Filters">
+      <Header title={t.title} crumbs={[['CAS', '/'], [sectionName(t.strands[0]), `/s/${t.strands[0]}`], [t.title]]} tel={tel}>
+        <TrackerNav id={t.id} tab="locker" />
+      </Header>
+      <aside aria-label="Filters" className="module">
         <h2>Category</h2>
         <ul className="rail">
           {['', ...CATEGORIES].map((c) => (
@@ -97,7 +101,7 @@ export default async function LockerPage({ params, searchParams }: { params: Pro
         </ul>
       </aside>
       <main className="lk">
-        <section className="lk-list" aria-label="Evidence">
+        <section className="lk-list module" aria-label="Evidence">
           <div className="bar">
             <div className="actions">
               <a href={`${base}?add=file`} className="btn">+ File</a>
@@ -132,19 +136,8 @@ export default async function LockerPage({ params, searchParams }: { params: Pro
 
               {items.length ? (
                 <ul className="ecards">
-                  {items.map((e) => (
-                    <li key={e.id}>
-                      <a href={inspect(e.id)} className="bracket ecard" aria-current={e.id === sel?.id ? 'true' : undefined}>
-                        {isImage(e.mime_type) && <img src={`/api/evidence/${e.id}`} alt="" loading="lazy" className="thumb" />}
-                        <span className="ecard-top"><span>{e.category}</span><span>{fmtWeek(e.week)}</span></span>
-                        <span className="ecard-title">{e.title}</span>
-                        <span className="muted">{fmtDay(e.date)}{e.original_name && ` / ${e.original_name}`}</span>
-                        <span className="ecard-lo">
-                          {e.lo.length ? e.lo.map((n) => <span key={n} className="tag">LO{n}</span>) : <span className="muted">No outcome tagged</span>}
-                        </span>
-                      </a>
-                    </li>
-                  ))}
+                  {items.map((e) => <li key={e.id}><EvidenceCard e={e} href={inspect(e.id)} selected={e.id === sel?.id} /></li>)}
+                  {!inTrash && <li className="attach"><a href={`${base}?add=file`}>[+ ATTACH NEW EVIDENCE]</a></li>}
                 </ul>
               ) : <div className="void"><span className="void-tag">[ EMPTY ]</span><p>{emptyText}</p></div>}
             </>
@@ -152,7 +145,7 @@ export default async function LockerPage({ params, searchParams }: { params: Pro
         </section>
 
         <aside className="dock lk-side" aria-label="Inspector">
-          <section>
+          <section className="module">
             {!sel ? (
               <div className="void"><span className="void-tag">[ NO SELECTION ]</span><p>Select an item to see its details, outcomes and file.</p></div>
             ) : sp.edit === '1' ? (
@@ -189,7 +182,7 @@ export default async function LockerPage({ params, searchParams }: { params: Pro
             )}
           </section>
 
-          <section className="bracket" aria-labelledby="pk">
+          <section className="module" aria-labelledby="pk">
             <h2 id="pk">Pack preview</h2>
             {inTrash ? (
               <p className="muted">Trash is not in packs. Restore items to include them.</p>
@@ -217,7 +210,7 @@ export default async function LockerPage({ params, searchParams }: { params: Pro
           </section>
         </aside>
       </main>
-      <Status err={sp.err} ok={sp.ok}>{los.filter((o) => active.some((e) => e.lo.includes(o.id))).length}/7 OUTCOMES COVERED</Status>
+      <Status err={sp.err} ok={sp.ok} tel={tel} />
     </div>
   )
 }

@@ -1,11 +1,11 @@
 import { notFound } from 'next/navigation'
 import { query } from '@/lib/db'
 import { allEvidence, CATEGORIES, MIME } from '@/lib/evidence'
-import { findTracker, outcomes } from '@/lib/tracker'
-import { daysBetween, fmtDay, fmtHours, fmtWeek, today, weekOf, weekRange } from '@/lib/weeks'
+import { findTracker, outcomes, sectionName } from '@/lib/tracker'
+import { fmtDay, fmtHours, fmtWeek, today, weekOf, weekRange } from '@/lib/weeks'
 import { deleteLog, saveLog, saveReflection } from '../../actions'
 import { ConfirmButton, GuardedForm, MinutesField, WeekKeys } from '../../client'
-import { Header, Meter, OutcomeBoxes, OutcomeList, Status, type Params } from '../../ui'
+import { EvidenceCard, Header, Leds, Meter, OutcomeBoxes, OutcomeList, Status, telemetry, TrackerNav, type Params } from '../../ui'
 
 export const dynamic = 'force-dynamic'
 
@@ -41,34 +41,31 @@ export default async function TrackerPage({ params, searchParams }: { params: Pr
   const tagged = [...(ref?.lo ?? []), ...evidence.flatMap((e) => e.lo)]
 
   const state = (w: number) => {
-    if (minutesIn(w) >= t.goal) return ['met', 'goal met']
-    if (w === current) return ['current', 'current week']
-    if (current === 'POST' || (current !== 'PRE' && w < current)) return ['under', 'under goal']
-    return ['future', 'upcoming']
+    if (minutesIn(w) >= t.goal) return ['met', '[COMPLETE]']
+    if (current === 'POST' || (current !== 'PRE' && w < current)) return ['under', '[SHORT]']
+    if (w === current || minutesIn(w) > 0) return ['current', '[IN PROGRESS]']
+    return ['future', 'UPCOMING']
   }
-
-  const note =
-    current === 'PRE' ? `STARTS IN ${daysBetween(now, t.start)} DAY(S)`
-    : current === 'POST' ? `FINISHED: ${fmtHours(logs.reduce((s, l) => s + l.minutes, 0))}H LOGGED`
-    : `DAYS LEFT IN WEEK: ${daysBetween(now, weekRange(current, t.start)[1])}`
+  const tel = await telemetry([t])
 
   return (
     <div className="app">
-      <Header t={t} tab="tracker" />
+      <Header title={t.title} crumbs={[['CAS', '/'], [sectionName(t.strands[0]), `/s/${t.strands[0]}`], [t.title]]} tel={tel}>
+        <TrackerNav id={t.id} tab="tracker" />
+      </Header>
       <WeekKeys weeks={Math.min(8, t.weeks)} base={base} tab={reflect ? '&tab=reflect' : ''} />
-      <aside aria-label="Weeks">
-        <h2>Weeks</h2>
-        <ul className="rail">
+      <aside aria-label="Weeks" className="module">
+        <h2>Week selector <small>[W01-{fmtWeek(t.weeks)}]</small></h2>
+        <ul className="weeks">
           {Array.from({ length: t.weeks }, (_, i) => i + 1).map((w) => {
             const [cls, text] = state(w)
-            const filled = Math.floor(Math.min(1, minutesIn(w) / t.goal) * 4)
+            const [from, to] = weekRange(w, t.start)
             return (
               <li key={w}>
-                <a href={`${base}?week=${w}${reflect ? '&tab=reflect' : ''}`} className={cls} aria-current={w === week ? 'true' : undefined}>
-                  <span>{w <= 8 && <kbd className="key" aria-hidden="true">{w}</kbd>} {fmtWeek(w)} {w === current && <b className="now">NOW</b>}</span>
-                  <span className="blocks" aria-hidden="true">{[0, 1, 2, 3].map((i) => <i key={i} className={i < filled ? 'on' : ''} />)}</span>
-                  <span className="sr">{text}</span>
-                  <span>{fmtHours(minutesIn(w))}H</span>
+                <a href={`${base}?week=${w}${reflect ? '&tab=reflect' : ''}`} className={`wk ${cls}`} aria-current={w === week ? 'true' : undefined}>
+                  <span className="wk-row"><b>{w <= 8 && <kbd className="key" aria-hidden="true">{w}</kbd>} {fmtWeek(w)}</b><span className="pill">{text}</span></span>
+                  <span className="wk-row"><span>{fmtDay(from)} - {fmtDay(to)}</span><span>{fmtHours(minutesIn(w))}H</span></span>
+                  <span className="meter" aria-hidden="true"><Leds minutes={minutesIn(w)} goal={t.goal} max={8} /></span>
                 </a>
               </li>
             )
@@ -76,15 +73,15 @@ export default async function TrackerPage({ params, searchParams }: { params: Pr
         </ul>
       </aside>
       <main className="work">
-        <div className="bar">
+        <div className="bar module">
           <h2>Week {String(week).padStart(2, '0')} <small>{fmtDay(first)} - {fmtDay(last)}</small></h2>
           <Meter minutes={minutesIn(week)} goal={t.goal} label="This week" />
         </div>
-        <div className="session">
+        <div className="session module">
         <div className="bar">
-          <nav aria-label="Week" className="sub">
-            <a href={`${base}?week=${week}`} aria-current={reflect ? undefined : 'page'}>Log</a>
-            <a href={`${base}?week=${week}&tab=reflect`} aria-current={reflect ? 'page' : undefined}>Reflect</a>
+          <nav aria-label="Week" className="tabs sub">
+            <a href={`${base}?week=${week}`} aria-current={reflect ? undefined : 'page'}>Log session</a>
+            <a href={`${base}?week=${week}&tab=reflect`} aria-current={reflect ? 'page' : undefined}>Reflections</a>
           </nav>
         </div>
 
@@ -104,32 +101,35 @@ export default async function TrackerPage({ params, searchParams }: { params: Pr
               <input type="hidden" name="id" value={editing?.id ?? ''} />
               <input type="hidden" name="week" value={week} />
               <label>Date <input type="date" name="date" required min={t.start} max={end} defaultValue={editing?.date ?? (week === current ? now : first)} /></label>
-              <MinutesField initial={editing?.minutes ?? 60} />
-              <label className="grow">Built / worked on <input name="work" required defaultValue={editing?.work} /></label>
-              <button className="primary">{editing ? 'Update' : 'Save'}</button>
+              <MinutesField initial={editing?.minutes} />
+              <label className="grow">Task / build activity <input name="work" required defaultValue={editing?.work} /></label>
+              <button className="primary">{editing ? 'Update entry' : 'Commit to log'}</button>
               {editing && <a href={`${base}?week=${week}`} className="btn">Cancel</a>}
             </form>
             <div className="log">
               <table>
-                <thead><tr><th>Date</th><th>Time</th><th>Built / worked on</th><th>Actions</th></tr></thead>
+                <thead><tr><th>Date</th><th>Time</th><th>Task / build activity</th><th>Tags</th><th>Status</th><th>Action</th></tr></thead>
                 <tbody>
                   {rows.map((l) => (
                     <tr key={l.id}>
                       <td>{fmtDay(l.date)}</td>
                       <td>{l.minutes}m</td>
                       <td className="wide">{l.work}</td>
+                      <td>{t.strands.map((x) => <abbr key={x} title={sectionName(x)} className="strand">{x[0].toUpperCase()}</abbr>)}</td>
+                      {/* Verified = the week has at least one piece of evidence behind it. */}
+                      <td>{evidence.length ? <span className="good">[VERIFIED]</span> : <span className="muted">[NO EVIDENCE]</span>}</td>
                       <td>
                         <form action={deleteLog} className="actions">
                           <input type="hidden" name="tracker" value={t.id} />
                           <input type="hidden" name="id" value={l.id} />
                           <input type="hidden" name="week" value={week} />
-                          <a href={`${base}?week=${week}&edit=${l.id}`} className="btn">Edit</a>
-                          <ConfirmButton ask="Delete this entry? This cannot be undone." className="danger">Delete</ConfirmButton>
+                          <a href={`${base}?week=${week}&edit=${l.id}`} className="act">[EDIT]</a>
+                          <ConfirmButton ask="Delete this entry? This cannot be undone." className="act danger">[DELETE]</ConfirmButton>
                         </form>
                       </td>
                     </tr>
                   ))}
-                  {!rows.length && <tr className="none"><td colSpan={4}>No sessions logged in {fmtWeek(week)} yet</td></tr>}
+                  {!rows.length && <tr className="none"><td colSpan={6}>No sessions logged in {fmtWeek(week)} yet</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -138,50 +138,46 @@ export default async function TrackerPage({ params, searchParams }: { params: Pr
         </div>
 
         <div className="dock">
-          <section aria-labelledby="ev">
+          <section aria-labelledby="ev" className="module">
             <div className="dock-head">
-              <h2 id="ev">Evidence <small>{evidence.length} in {fmtWeek(week)}</small></h2>
+              <h2 id="ev">Evidence vault <small>[{fmtWeek(week)}]</small></h2>
               <a href={`${base}/locker?week=${week}`}>Open locker</a>
             </div>
-            <details open={sp.add === '1'}>
-              <summary className="btn">+ Add evidence</summary>
-              <form action={`/api/evidence?${new URLSearchParams({ t: t.id, week: String(week), tab: reflect ? 'reflect' : '' })}`} method="post" encType="multipart/form-data" className="quick">
-                <label>Title <input name="title" required /></label>
-                <label>File <input type="file" name="file" accept={Object.keys(MIME).map((x) => `.${x}`).join(',')} /></label>
-                <label>Or link <input type="url" name="url" placeholder="https://" /></label>
-                <div className="pair">
-                  <label>Date <input type="date" name="date" required min={first} max={last} defaultValue={week === current ? now : first} /></label>
-                  <label>Category{' '}
-                    <select name="category" required defaultValue="">
-                      <option value="" disabled>Pick one</option>
-                      {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
-                    </select>
-                  </label>
-                </div>
-                <div className="chips" role="group" aria-label="Learning outcomes">
-                  <span className="muted">Outcomes</span>
-                  {los.map((o) => <label key={o.id} title={o.label}><input type="checkbox" name="lo" value={o.id} aria-label={`${o.id}. ${o.label}`} />{o.id}</label>)}
-                </div>
-                <button>Add to {fmtWeek(week)}</button>
-              </form>
-            </details>
-            <ul className="items">
-              {evidence.map((e) => (
-                <li key={e.id}>
-                  <a href={`${base}/locker?week=${week}&sel=${e.id}`}>{e.title}</a>
-                  <span className="muted">{fmtDay(e.date)} / {e.category}{e.lo.length > 0 && ` / LO ${e.lo.join(',')}`}</span>
-                </li>
-              ))}
-              {!evidence.length && <li className="none">No evidence for {fmtWeek(week)} yet</li>}
+            <ul className="ecards">
+              {evidence.map((e) => <li key={e.id}><EvidenceCard e={e} href={`${base}/locker?week=${week}&sel=${e.id}`} /></li>)}
+              <li className="attach">
+                <details open={sp.add === '1'}>
+                  <summary>[+ ATTACH NEW EVIDENCE]</summary>
+                  <form action={`/api/evidence?${new URLSearchParams({ t: t.id, week: String(week), tab: reflect ? 'reflect' : '' })}`} method="post" encType="multipart/form-data" className="quick">
+                    <label>Title <input name="title" required /></label>
+                    <label>File <input type="file" name="file" accept={Object.keys(MIME).map((x) => `.${x}`).join(',')} /></label>
+                    <label>Or link <input type="url" name="url" placeholder="https://" /></label>
+                    <div className="pair">
+                      <label>Date <input type="date" name="date" required min={first} max={last} defaultValue={week === current ? now : first} /></label>
+                      <label>Category{' '}
+                        <select name="category" required defaultValue="">
+                          <option value="" disabled>Pick one</option>
+                          {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+                        </select>
+                      </label>
+                    </div>
+                    <div className="chips" role="group" aria-label="Learning outcomes">
+                      <span className="muted">Outcomes</span>
+                      {los.map((o) => <label key={o.id} title={o.label}><input type="checkbox" name="lo" value={o.id} aria-label={`${o.id}. ${o.label}`} />{o.id}</label>)}
+                    </div>
+                    <button>Add to {fmtWeek(week)}</button>
+                  </form>
+                </details>
+              </li>
             </ul>
           </section>
-          <section aria-labelledby="lo">
-            <div className="dock-head"><h2 id="lo">Outcomes <small>{new Set(tagged).size}/{los.length} tagged</small></h2></div>
+          <section aria-labelledby="lo" className="module">
+            <h2 id="lo">IB learning outcomes <small>[{new Set(tagged).size}/{los.length}] {fmtWeek(week)}</small></h2>
             <OutcomeList all={los} lit={tagged} />
           </section>
         </div>
       </main>
-      <Status err={sp.err} ok={sp.ok}>{note}</Status>
+      <Status err={sp.err} ok={sp.ok} tel={tel} />
     </div>
   )
 }

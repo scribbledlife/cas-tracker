@@ -17,14 +17,14 @@ export function GuardedForm(props: ComponentProps<'form'>) {
   return <form {...props} onChange={() => { dirty.current = true }} onSubmit={() => { dirty.current = false }} />
 }
 
-export function MinutesField({ initial }: { initial: number }) {
-  const [value, setValue] = useState(String(initial))
+export function MinutesField({ initial }: { initial?: number }) {
+  const [value, setValue] = useState(String(initial ?? ''))
   return (
     <div className="minutes">
       <label>Minutes <input type="number" name="minutes" required min={1} max={1440} value={value} onChange={(e) => setValue(e.target.value)} /></label>
       <div className="presets" role="group" aria-label="Duration presets">
         {[30, 60, 90, 120].map((m) => (
-          <button key={m} type="button" aria-pressed={value === String(m)} onClick={() => setValue(String(m))}>{m}m</button>
+          <button key={m} type="button" aria-label={`Add ${m} minutes`} onClick={() => setValue((v) => String(Math.min(1440, (Number(v) || 0) + m)))}>+{m}m</button>
         ))}
       </div>
     </div>

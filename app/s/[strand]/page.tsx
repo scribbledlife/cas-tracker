@@ -4,13 +4,13 @@ import { inSection, listTrackers, SECTIONS, sectionName, STRANDS, type Tracker }
 import { fmtDay, today, weekRange } from '@/lib/weeks'
 import { deleteTracker, saveTracker } from '../../actions'
 import { ConfirmButton } from '../../client'
-import { Meter, Status, totalMinutes, type Params } from '../../ui'
+import { Header, Meter, Status, telemetry, totalMinutes, type Params } from '../../ui'
 
 export const dynamic = 'force-dynamic'
 
 function Form({ section, t }: { section: string; t?: Tracker }) {
   return (
-    <form action={saveTracker} className="stack panel" key={t?.id ?? 'new'}>
+    <form action={saveTracker} className="stack module" key={t?.id ?? 'new'}>
       <h2>{t ? `Edit ${t.title}` : 'New experience'}</h2>
       <input type="hidden" name="section" value={section} />
       <input type="hidden" name="tracker" value={t?.id ?? ''} />
@@ -55,16 +55,13 @@ export default async function SectionPage({ params, searchParams }: { params: Pr
     return { t, items, minutes: await totalMinutes(t.id), end: weekRange(t.weeks, t.start)[1] }
   }))
 
+  const tel = await telemetry(list)
+
   return (
     <div className="app single">
-      <header>
-        <div>
-          <nav aria-label="Breadcrumb" className="crumbs"><a href="/">CAS</a> &gt;</nav>
-          <h1>{sectionName(section)}</h1>
-        </div>
-      </header>
+      <Header title={sectionName(section)} crumbs={[['CAS', '/'], [sectionName(section)]]} tel={tel} />
       <main>
-        <div className="bar">
+        <div className="bar module">
           <a href="/" className="btn">&lt; Home</a>
           <a href={`/s/${section}?add=1`} className="btn primary">+ New experience</a>
         </div>
@@ -73,7 +70,7 @@ export default async function SectionPage({ params, searchParams }: { params: Pr
           <ul className="cards">
             {cards.map(({ t, items, minutes, end }) => (
               <li key={t.id}>
-                <a href={`/t/${t.id}`} className="card bracket">
+                <a href={`/t/${t.id}`} className="card module">
                   <h2>{t.title}</h2>
                   <span className="muted">{fmtDay(t.start)} - {fmtDay(end)} / {items} evidence{t.project && ' / CAS project'}</span>
                   <Meter minutes={minutes} goal={t.goal * t.weeks} label="Hours" />
@@ -84,7 +81,7 @@ export default async function SectionPage({ params, searchParams }: { params: Pr
           </ul>
         ) : <div className="void"><span className="void-tag">[ EMPTY ]</span><p>Nothing in {sectionName(section)} yet. Create your first experience.</p></div>}
       </main>
-      <Status err={sp.err} ok={sp.ok} />
+      <Status err={sp.err} ok={sp.ok} tel={tel} />
     </div>
   )
 }
