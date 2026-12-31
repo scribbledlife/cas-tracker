@@ -1,11 +1,11 @@
 import { notFound } from 'next/navigation'
 import { query } from '@/lib/db'
-import { allEvidence } from '@/lib/evidence'
+import { allEvidence, CATEGORIES, MIME } from '@/lib/evidence'
 import { findTracker, outcomes } from '@/lib/tracker'
 import { daysBetween, fmtDay, fmtHours, fmtWeek, today, weekOf, weekRange } from '@/lib/weeks'
 import { deleteLog, saveLog, saveReflection } from '../../actions'
-import { ConfirmButton, GuardedForm } from '../../client'
-import { Header, Meter, OutcomeBoxes, Status, type Params } from '../../ui'
+import { ConfirmButton, GuardedForm, MinutesField } from '../../client'
+import { Header, Meter, OutcomeBoxes, OutcomeList, Status, type Params } from '../../ui'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,7 +28,7 @@ export default async function TrackerPage({ params, searchParams }: { params: Pr
     'SELECT id, entry_date::text AS date, minutes, work_done AS work FROM log_entries WHERE tracker_id = $1 ORDER BY entry_date DESC, created_at DESC', [t.id])
   const minutesIn = (w: number) => logs.filter((l) => weekOf(l.date, t.start, t.weeks) === w).reduce((s, l) => s + l.minutes, 0)
   const rows = logs.filter((l) => l.date >= first && l.date <= last)
-  const evidence = (await allEvidence(t)).filter((e) => !e.trashed && e.week === week).length
+  const evidence = (await allEvidence(t)).filter((e) => !e.trashed && e.week === week)
   const reflect = sp.tab === 'reflect'
   const editing = logs.find((l) => l.id === sp.edit)
 
@@ -36,6 +36,9 @@ export default async function TrackerPage({ params, searchParams }: { params: Pr
     `SELECT body, updated_at::text AS stamp,
             ARRAY(SELECT outcome_id::int FROM reflection_outcomes WHERE reflection_id = r.id) AS lo
      FROM reflections r WHERE tracker_id = $1 AND week_no = $2`, [t.id, week])
+
+  const los = await outcomes()
+  const tagged = [...(ref?.lo ?? []), ...evidence.flatMap((e) => e.lo)]
 
   const state = (w: number) => {
     if (minutesIn(w) >= t.goal) return ['met', 'goal met']
@@ -71,17 +74,17 @@ export default async function TrackerPage({ params, searchParams }: { params: Pr
           })}
         </ul>
       </aside>
-      <main>
+      <main className="work">
         <div className="bar">
           <h2>Week {String(week).padStart(2, '0')} <small>{fmtDay(first)} - {fmtDay(last)}</small></h2>
           <Meter minutes={minutesIn(week)} goal={t.goal} label="This week" />
         </div>
+        <div className="session">
         <div className="bar">
           <nav aria-label="Week" className="sub">
             <a href={`${base}?week=${week}`} aria-current={reflect ? undefined : 'page'}>Log</a>
             <a href={`${base}?week=${week}&tab=reflect`} aria-current={reflect ? 'page' : undefined}>Reflect</a>
           </nav>
-          <a href={`${base}/locker?week=${week}`}>Evidence: {evidence} item(s) &gt;</a>
         </div>
 
         {reflect ? (
@@ -90,7 +93,7 @@ export default async function TrackerPage({ params, searchParams }: { params: Pr
             <input type="hidden" name="week" value={week} />
             <label htmlFor="body">What happened? What did you learn? What next?</label>
             <textarea id="body" name="body" rows={14} defaultValue={ref?.body} required />
-            <OutcomeBoxes all={await outcomes()} picked={ref?.lo ?? []} />
+            <OutcomeBoxes all={los} picked={ref?.lo ?? []} />
             <div><button className="primary">Save reflection</button></div>
           </GuardedForm>
         ) : (
@@ -100,14 +103,14 @@ export default async function TrackerPage({ params, searchParams }: { params: Pr
               <input type="hidden" name="id" value={editing?.id ?? ''} />
               <input type="hidden" name="week" value={week} />
               <label>Date <input type="date" name="date" required min={t.start} max={end} defaultValue={editing?.date ?? (week === current ? now : first)} /></label>
-              <label>Minutes <input type="number" name="minutes" required min={1} max={1440} defaultValue={editing?.minutes ?? 60} /></label>
+              <MinutesField initial={editing?.minutes ?? 60} />
               <label className="grow">Built / worked on <input name="work" required defaultValue={editing?.work} /></label>
               <button className="primary">{editing ? 'Update' : 'Save'}</button>
               {editing && <a href={`${base}?week=${week}`} className="btn">Cancel</a>}
             </form>
-            {rows.length ? (
+            <div className="log">
               <table>
-                <thead><tr><th>Date</th><th>Time</th><th>Work</th><th><span className="sr">Actions</span></th></tr></thead>
+                <thead><tr><th>Date</th><th>Time</th><th>Built / worked on</th><th>Actions</th></tr></thead>
                 <tbody>
                   {rows.map((l) => (
                     <tr key={l.id}>
@@ -125,11 +128,57 @@ export default async function TrackerPage({ params, searchParams }: { params: Pr
                       </td>
                     </tr>
                   ))}
+                  {!rows.length && <tr className="none"><td colSpan={4}>No sessions logged in {fmtWeek(week)} yet</td></tr>}
                 </tbody>
               </table>
-            ) : <p className="empty">No work logged this week.</p>}
+            </div>
           </>
         )}
+        </div>
+
+        <div className="dock">
+          <section aria-labelledby="ev">
+            <div className="dock-head">
+              <h2 id="ev">Evidence <small>{evidence.length} in {fmtWeek(week)}</small></h2>
+              <a href={`${base}/locker?week=${week}`}>Open locker</a>
+            </div>
+            <details open={sp.add === '1'}>
+              <summary className="btn">+ Add evidence</summary>
+              <form action={`/api/evidence?${new URLSearchParams({ t: t.id, week: String(week), tab: reflect ? 'reflect' : '' })}`} method="post" encType="multipart/form-data" className="quick">
+                <label>Title <input name="title" required /></label>
+                <label>File <input type="file" name="file" accept={Object.keys(MIME).map((x) => `.${x}`).join(',')} /></label>
+                <label>Or link <input type="url" name="url" placeholder="https://" /></label>
+                <div className="pair">
+                  <label>Date <input type="date" name="date" required min={first} max={last} defaultValue={week === current ? now : first} /></label>
+                  <label>Category{' '}
+                    <select name="category" required defaultValue="">
+                      <option value="" disabled>Pick one</option>
+                      {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+                    </select>
+                  </label>
+                </div>
+                <div className="chips" role="group" aria-label="Learning outcomes">
+                  <span className="muted">Outcomes</span>
+                  {los.map((o) => <label key={o.id} title={o.label}><input type="checkbox" name="lo" value={o.id} aria-label={`${o.id}. ${o.label}`} />{o.id}</label>)}
+                </div>
+                <button>Add to {fmtWeek(week)}</button>
+              </form>
+            </details>
+            <ul className="items">
+              {evidence.map((e) => (
+                <li key={e.id}>
+                  <a href={`${base}/locker?week=${week}&sel=${e.id}`}>{e.title}</a>
+                  <span className="muted">{fmtDay(e.date)} / {e.category}{e.lo.length > 0 && ` / LO ${e.lo.join(',')}`}</span>
+                </li>
+              ))}
+              {!evidence.length && <li className="none">No evidence for {fmtWeek(week)} yet</li>}
+            </ul>
+          </section>
+          <section aria-labelledby="lo">
+            <div className="dock-head"><h2 id="lo">Outcomes <small>{new Set(tagged).size}/{los.length} tagged</small></h2></div>
+            <OutcomeList all={los} lit={tagged} />
+          </section>
+        </div>
       </main>
       <Status err={sp.err} ok={sp.ok}>{note}</Status>
     </div>

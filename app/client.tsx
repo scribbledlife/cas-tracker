@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, type ComponentProps } from 'react'
+import { useEffect, useRef, useState, type ComponentProps } from 'react'
 
 export function ConfirmButton({ ask, ...props }: { ask: string } & ComponentProps<'button'>) {
   return <button {...props} onClick={(e) => { if (!confirm(ask)) e.preventDefault() }} />
@@ -15,4 +15,18 @@ export function GuardedForm(props: ComponentProps<'form'>) {
     return () => removeEventListener('beforeunload', warn)
   }, [])
   return <form {...props} onChange={() => { dirty.current = true }} onSubmit={() => { dirty.current = false }} />
+}
+
+export function MinutesField({ initial }: { initial: number }) {
+  const [value, setValue] = useState(String(initial))
+  return (
+    <div className="minutes">
+      <label>Minutes <input type="number" name="minutes" required min={1} max={1440} value={value} onChange={(e) => setValue(e.target.value)} /></label>
+      <div className="presets" role="group" aria-label="Duration presets">
+        {[30, 60, 90, 120].map((m) => (
+          <button key={m} type="button" aria-pressed={value === String(m)} onClick={() => setValue(String(m))}>{m}m</button>
+        ))}
+      </div>
+    </div>
+  )
 }

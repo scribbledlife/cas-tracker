@@ -4,7 +4,7 @@ import { inSection, listTrackers, SECTIONS, sectionName, STRANDS, type Tracker }
 import { fmtDay, today, weekRange } from '@/lib/weeks'
 import { deleteTracker, saveTracker } from '../../actions'
 import { ConfirmButton } from '../../client'
-import { Meter, morph, Status, step, totalMinutes, type Params } from '../../ui'
+import { Meter, Status, totalMinutes, type Params } from '../../ui'
 
 export const dynamic = 'force-dynamic'
 
@@ -60,7 +60,7 @@ export default async function SectionPage({ params, searchParams }: { params: Pr
       <header>
         <div>
           <nav aria-label="Breadcrumb" className="crumbs"><a href="/">CAS</a> &gt;</nav>
-          <h1 style={morph(`s-${section}`)}>{sectionName(section)}</h1>
+          <h1>{sectionName(section)}</h1>
         </div>
       </header>
       <main>
@@ -71,10 +71,10 @@ export default async function SectionPage({ params, searchParams }: { params: Pr
         {sp.add ? <Form section={section} /> : editing && <Form section={section} t={editing} />}
         {cards.length ? (
           <ul className="cards">
-            {cards.map(({ t, items, minutes, end }, i) => (
-              <li key={t.id} className="pop" style={step(Math.min(i, 4))}>
+            {cards.map(({ t, items, minutes, end }) => (
+              <li key={t.id}>
                 <a href={`/t/${t.id}`} className="card">
-                  <h2 style={morph(`t-${t.id}`)}>{t.title}</h2>
+                  <h2>{t.title}</h2>
                   <span className="muted">{fmtDay(t.start)} - {fmtDay(end)} / {items} evidence{t.project && ' / CAS project'}</span>
                   <Meter minutes={minutes} goal={t.goal * t.weeks} label="Hours" />
                 </a>

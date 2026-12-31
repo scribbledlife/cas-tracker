@@ -6,8 +6,6 @@ import { fmtHours } from '@/lib/weeks'
 export type Params = Promise<Record<string, string | undefined>>
 
 export const step = (i: number) => ({ '--i': i }) as CSSProperties
-// Elements with the same name on two pages move from one place to the other during a page change.
-export const morph = (name: string) => ({ viewTransitionName: name }) as CSSProperties
 
 export function Meter({ minutes, goal, label }: { minutes: number; goal: number; label: string }) {
   const segments = Math.min(32, Math.max(1, Math.ceil(goal / 30)))
@@ -37,7 +35,7 @@ export async function Header({ t, tab }: { t: Tracker; tab: 'tracker' | 'locker'
         <nav aria-label="Breadcrumb" className="crumbs">
           <a href="/">CAS</a> &gt; <a href={`/s/${strand}`}>{sectionName(strand)}</a>
         </nav>
-        <h1 style={morph(`t-${t.id}`)}>{t.title}</h1>
+        <h1>{t.title}</h1>
       </div>
       <nav aria-label="Main" className="main-nav">
         <a href={`/t/${t.id}`} aria-current={tab === 'tracker' ? 'page' : undefined}>Tracker</a>
@@ -54,6 +52,18 @@ export function Status({ err, ok, children }: { err?: string; ok?: string; child
       <span role="status" className={err ? 'bad' : 'good'}>{err ? `ERROR: ${err}` : ok ?? 'READY'}</span>
       <span>{children}</span>
     </footer>
+  )
+}
+
+export function OutcomeList({ all, lit }: { all: Outcome[]; lit: number[] }) {
+  return (
+    <ul className="outcomes">
+      {all.map((o) => (
+        <li key={o.id} className={lit.includes(o.id) ? 'on' : ''}>
+          <i aria-hidden="true" />{o.id}. {o.label}<span className="sr">{lit.includes(o.id) ? ': tagged' : ': not tagged yet'}</span>
+        </li>
+      ))}
+    </ul>
   )
 }
 
