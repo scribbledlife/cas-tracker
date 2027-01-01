@@ -23,6 +23,16 @@ CREATE INDEX IF NOT EXISTS trackers_user ON trackers (user_id);
 ALTER TABLE trackers ADD COLUMN IF NOT EXISTS end_date date;
 ALTER TABLE trackers ADD COLUMN IF NOT EXISTS completed boolean NOT NULL DEFAULT false;  -- marked by hand
 UPDATE trackers SET end_date = start_date + week_count * 7 - 1 WHERE end_date IS NULL;
+-- What the roadmap was generated from, reused when recalibrating
+ALTER TABLE trackers ADD COLUMN IF NOT EXISTS plan_goal text;
+ALTER TABLE trackers ADD COLUMN IF NOT EXISTS plan_level text;
+ALTER TABLE trackers ADD COLUMN IF NOT EXISTS plan_gear text;
+
+CREATE TABLE IF NOT EXISTS ai_credits (
+  user_id           uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  credits_remaining integer NOT NULL DEFAULT 10 CHECK (credits_remaining >= 0),
+  credits_total     integer NOT NULL DEFAULT 10
+);
 
 CREATE TABLE IF NOT EXISTS log_entries (
   id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -69,6 +79,16 @@ CREATE INDEX IF NOT EXISTS evidence_tracker_date ON evidence (tracker_id, eviden
 CREATE TABLE IF NOT EXISTS learning_outcomes (
   id    smallint PRIMARY KEY,
   label text NOT NULL
+);
+
+-- Planned milestone for one week. Weeks without a row have no plan.
+CREATE TABLE IF NOT EXISTS week_plans (
+  tracker_id         uuid NOT NULL REFERENCES trackers(id) ON DELETE CASCADE,
+  week_no            smallint NOT NULL CHECK (week_no >= 1),
+  objective          text NOT NULL,
+  suggested_evidence text NOT NULL,
+  target_outcome     smallint REFERENCES learning_outcomes(id),
+  PRIMARY KEY (tracker_id, week_no)
 );
 
 CREATE TABLE IF NOT EXISTS reflection_outcomes (

@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState, type ComponentProps } from 'react'
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { LEVELS } from '@/lib/plan'
 import { isDate, weekCount } from '@/lib/weeks'
 
 export function ConfirmButton({ ask, ...props }: { ask: string } & ComponentProps<'button'>) {
@@ -102,4 +103,57 @@ export function WeekKeys({ week, weeks, base, tab }: { week: number; weeks: numb
     return () => removeEventListener('keydown', onKey)
   }, [weeks, base, tab])
   return null
+}
+
+// Posts to the planner and reloads the page on success, so the new roadmap comes from the database.
+function useArchitect(done: string) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const run = async (body: Record<string, string>) => {
+    setBusy(true)
+    setError('')
+    const res = await fetch('/api/architect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null)
+    if (res?.ok) return location.assign(done)
+    setError((await res?.json().catch(() => null))?.error ?? 'The app did not answer. Is it still running?')
+    setBusy(false)
+  }
+  return { busy, error, run }
+}
+
+type ArchitectProps = { tracker: string; done: string; credits: number; brief: { goal: string; level: string; gear: string }; replaces: boolean; children: ReactNode }
+
+export function ArchitectForm({ tracker, done, credits, brief, replaces, children }: ArchitectProps) {
+  const [level, setLevel] = useState(brief.level || 'beginner')
+  const { busy, error, run } = useArchitect(done)
+  return (
+    <form className="stack" onSubmit={(e) => {
+      e.preventDefault()
+      if (replaces && !confirm('Replace the whole roadmap? Your logs, reflections and evidence stay as they are.')) return
+      const fd = new FormData(e.currentTarget)
+      run({ tracker, mode: 'all', level, goal: String(fd.get('goal')), gear: String(fd.get('gear')) })
+    }}>
+      <label>Goal / focus <input name="goal" required minLength={5} maxLength={300} defaultValue={brief.goal} placeholder="Arduino Uno to ESP32 progression, sensors & telemetry" /></label>
+      <div className="actions" role="group" aria-label="Current skill level">
+        {LEVELS.map((x) => <button key={x} type="button" aria-pressed={level === x} onClick={() => setLevel(x)}>{x}</button>)}
+      </div>
+      <label>Available gear / constraints (optional) <input name="gear" maxLength={200} defaultValue={brief.gear} /></label>
+      <div className="actions">
+        <button className="primary" disabled={busy || !credits}>{busy ? 'Generating...' : 'Generate roadmap'}</button>
+        {children}
+      </div>
+      <p role="alert" className="bad">{error}</p>
+    </form>
+  )
+}
+
+export function Recalibrate({ tracker, done, credits, weeks }: { tracker: string; done: string; credits: number; weeks: number }) {
+  const { busy, error, run } = useArchitect(done)
+  return (
+    <>
+      <button type="button" disabled={busy || !credits || !weeks} onClick={() => {
+        if (confirm(`Plan ${weeks} empty week${weeks === 1 ? '' : 's'} again? Uses 1 AI credit. Weeks that are over or have sessions stay as they are.`)) run({ tracker, mode: 'remaining' })
+      }}>{busy ? 'Recalibrating...' : 'Recalibrate remaining'}</button>
+      <p role="alert" className="bad">{error}</p>
+    </>
+  )
 }

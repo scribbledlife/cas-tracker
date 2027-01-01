@@ -29,6 +29,10 @@ export type State = 'ACTIVE' | 'UPCOMING' | 'COMPLETED'
 export const statusOf = (t: { start: string; end: string; completed: boolean }, now: string): State =>
   t.completed || now > t.end ? 'COMPLETED' : now < t.start ? 'UPCOMING' : 'ACTIVE'
 
+// Weeks a new plan may replace: not over yet, and nothing logged in them.
+export const openWeeks = (t: { start: string; end: string }, now: string, logged: Set<number>) =>
+  Array.from({ length: weekCount(t.start, t.end) }, (_, i) => i + 1).filter((w) => !logged.has(w) && weekRange(w, t.start, t.end)[1] >= now)
+
 // Local calendar date. toISOString() alone would give tomorrow's date in the evening.
 export function today() {
   const d = new Date()

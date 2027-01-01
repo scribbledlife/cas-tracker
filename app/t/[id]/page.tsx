@@ -1,10 +1,11 @@
 import { notFound } from 'next/navigation'
+import { canPlan, credits, weekPlans } from '@/lib/architect'
 import { query } from '@/lib/db'
 import { allEvidence, CATEGORIES, MIME } from '@/lib/evidence'
 import { findTracker, outcomes, sectionName } from '@/lib/tracker'
-import { fmtDay, fmtHours, fmtWeek, statusOf, today, weekOf, weekRange } from '@/lib/weeks'
+import { fmtDay, fmtHours, fmtWeek, openWeeks, statusOf, today, weekOf, weekRange } from '@/lib/weeks'
 import { deleteLog, saveLog, saveReflection } from '../../actions'
-import { ConfirmButton, GuardedForm, MinutesField, SourceField, WeekKeys } from '../../client'
+import { ArchitectForm, ConfirmButton, GuardedForm, MinutesField, Recalibrate, SourceField, WeekKeys } from '../../client'
 import { EvidenceCard, Header, Leds, Meter, OutcomeBoxes, OutcomeList, Status, Strands, telemetry, TrackerNav, type Params } from '../../ui'
 
 export const dynamic = 'force-dynamic'
@@ -48,6 +49,13 @@ export default async function TrackerPage({ params, searchParams }: { params: Pr
   }
   const tel = await telemetry([t])
 
+  const ai = await credits()
+  const plans = await weekPlans(t.id)
+  const plan = plans.find((p) => p.week === week)
+  const plannable = canPlan(t) && status !== 'COMPLETED'
+  const open = openWeeks(t, now, new Set(logs.map((l) => weekOf(l.date, t.start, t.end) as number)))
+  const here = `${base}?week=${week}${reflect ? '&tab=reflect' : ''}`
+
   return (
     <div className="app">
       <Header title={t.title} crumbs={[['CAS', '/'], [sectionName(t.strands[0]), `/s/${t.strands[0]}`], [t.title]]} tel={tel}>
@@ -75,9 +83,36 @@ export default async function TrackerPage({ params, searchParams }: { params: Pr
       <main className="work">
         <div className="bar module">
           <h2>Week {String(week).padStart(2, '0')} <small>{fmtDay(first)} - {fmtDay(last)}</small></h2>
+          {plannable && (
+            <div className="ai">
+              <a href={sp.plan ? here : `${here}&plan=1`} className="btn" aria-expanded={Boolean(sp.plan)}>Mission Architect</a>
+              <span className="label">AI credits: <b>{ai.remaining}/{ai.total}</b></span>
+            </div>
+          )}
           <Meter minutes={minutesIn(week)} goal={t.goal} label="This week" />
         </div>
+        {plannable && sp.plan && (
+          <section className="architect module" aria-labelledby="architect">
+            <h2 id="architect">Mission Architect <small>[{t.weeks} week{t.weeks === 1 ? '' : 's'} / {fmtHours(t.goal)}H each]</small></h2>
+            <ArchitectForm tracker={t.id} done={`${here}&ok=Roadmap+saved`} credits={ai.remaining} replaces={plans.length > 0}
+              brief={{ goal: t.planGoal ?? '', level: t.planLevel ?? '', gear: t.planGear ?? '' }}>
+              <a href={here} className="btn">Close</a>
+            </ArchitectForm>
+            <p className="muted">{ai.remaining ? 'Uses 1 credit, also when a goal is rejected as not CAS.' : 'No AI credits left.'} Sent to Google Gemini: these answers, the experience title and strands, and when recalibrating, hours per week. Session notes, reflections and evidence are not sent.</p>
+          </section>
+        )}
         <div className="session module">
+        {plan && (
+          <section className="objective" aria-labelledby="objective">
+            <h2 id="objective">Weekly objective <small>[{fmtWeek(week)}]</small></h2>
+            <p>{plan.objective}</p>
+            <dl>
+              <div><dt>Evidence</dt><dd>{plan.evidence}</dd></div>
+              <div><dt>Target</dt><dd>{plan.outcome ? `LO${plan.outcome} ${los.find((o) => o.id === plan.outcome)!.label}` : 'Any outcome'}</dd></div>
+            </dl>
+            {plannable && <Recalibrate tracker={t.id} done={`${here}&ok=Remaining+weeks+recalibrated`} credits={ai.remaining} weeks={open.length} />}
+          </section>
+        )}
         <div className="bar">
           <nav aria-label="Week" className="tabs sub">
             <a href={`${base}?week=${week}`} aria-current={reflect ? undefined : 'page'}>Log session</a>

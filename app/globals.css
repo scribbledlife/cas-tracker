@@ -41,7 +41,8 @@ main { min-width: 0; width: 100%; }
 aside.module, .dock > .module { padding: 16px; }
 .dock { display: grid; gap: 8px; grid-template-rows: auto 1fr; min-width: 0; }
 .work { display: grid; gap: 8px; grid-template: auto 1fr / minmax(0, 65fr) minmax(0, 35fr); }
-.work > .bar { grid-column: 1 / -1; }
+.work > .bar, .architect { grid-column: 1 / -1; }
+.work:has(> .architect) { grid-template-rows: auto auto 1fr; }
 main.lk { display: grid; gap: 8px; grid-template-columns: minmax(0, 65fr) minmax(0, 35fr); }
 
 /* type */
@@ -78,6 +79,7 @@ button::before, .btn::before, .tabs a::before { content: "[\a0" / ""; }
 button::after, .btn::after, .tabs a::after { content: "\a0]" / ""; }
 button:hover, .btn:hover { border-color: var(--amber); }
 button:active, .btn:active { transform: translateY(1px); }
+button:disabled { opacity: .5; cursor: not-allowed; }
 .primary { background: var(--amber); border-color: var(--amber); color: var(--chassis); }
 .primary:hover { border-color: var(--text); }
 .danger { color: var(--red); }
@@ -163,6 +165,20 @@ fieldset { border: 1px solid var(--line); padding: 8px 16px 16px; min-width: 0; 
 .log-form .grow { flex-basis: 120px; }
 .presets { display: flex; flex-wrap: wrap; gap: 8px; order: 1; flex-basis: 100%; }
 .presets button { text-transform: none; letter-spacing: 0; }
+
+/* mission architect */
+.ai { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.ai b { color: var(--amber); }
+.btn[aria-expanded=true] { color: var(--amber); border-color: var(--amber); background: var(--well); }
+.architect { padding: 16px; }
+.architect .stack { padding: 16px 0 8px; }
+.architect p { font-size: 13px; }
+[role=alert]:empty { display: none; }
+.objective { display: grid; gap: 8px; justify-items: start; margin: 16px; padding: 16px; border: 1px solid var(--line); border-left: 2px solid var(--amber); background: var(--well); overflow-wrap: anywhere; }
+.objective dl { font-size: 13px; }
+.objective dl > div { display: flex; gap: 8px; }
+.objective dt { flex: 0 0 72px; color: var(--muted); }
+.objective dd { margin: 0; }
 
 /* session history */
 .log { padding: 16px; overflow-x: auto; }
