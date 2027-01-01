@@ -199,7 +199,6 @@ fieldset { border: 1px solid var(--line); padding: 8px 16px 16px; min-width: 0; 
 .idea dt { flex: 0 0 72px; color: var(--muted); }
 .idea dd { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 8px; }
 .all-sources { display: flex; flex-wrap: wrap; gap: 4px 16px; }
-.found iframe { width: 100%; height: 64px; border: 1px solid var(--line); }
 
 /* session history */
 .log { padding: 16px; overflow-x: auto; }

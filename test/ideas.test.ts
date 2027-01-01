@@ -2,34 +2,31 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseIdeas } from '../lib/ideas.ts'
 
-const idea = (title: string, more = {}) => ({ title, strand: 'activity', organization: 'Org', summary: 'Do it', unpaid: true, genuineNeed: 'Need', outcomes: [5, 9, 2, 5], sourceSite: '', ...more })
+const results = [{ url: 'https://a.test/food', title: 'Food Bank' }, { url: 'https://b.test/lib', title: 'Library' }]
+const idea = (title: string, more = {}) => ({ title, strand: 'service', organization: 'Org', summary: 'Sort food', unpaid: true, genuineNeed: 'Hunger', outcomes: [5, 9, 2, 5], sourceUrls: ['https://a.test/food'], ...more })
 const answer = (ideas: unknown) => JSON.stringify({ isCas: true, reason: '', ideas })
-const chunks = [{ web: { uri: 'https://g.test/a', title: 'a.org' } }, { web: { uri: 'https://g.test/b', title: 'b.org' } }, { web: { uri: 'javascript:alert(1)', title: 'bad.org' } }]
 const ideas = (r: ReturnType<typeof parseIdeas>) => (r && 'ideas' in r ? r.ideas : [])
 
-test('links each idea to the pages cited inside its own text', () => {
-  const text = answer([idea('Caf\u00e9 \u00e9\u00e9\u00e9\u00e9'), idea('Two')])
-  const second = Buffer.byteLength(text.slice(0, text.indexOf('"Two"')))
-  const got = ideas(parseIdeas(text, 'service', chunks, [
-    { segment: { endIndex: second - 5 }, groundingChunkIndices: [0] },
-    { segment: { startIndex: second + 1, endIndex: second + 20 }, groundingChunkIndices: [1, 2] },
-  ]))
-  assert.deepEqual(got.map((x) => x.sources.map((s) => s.title)), [['a.org'], ['b.org']])
+test('keeps sources only when they match a real search result', () => {
+  const got = ideas(parseIdeas(answer([
+    idea('One', { sourceUrls: ['https://a.test/food', 'https://made-up.test/x'] }),
+    idea('Two', { sourceUrls: ['https://invented.test'] }),
+    idea('Three', { sourceUrls: ['https://b.test/lib'], strand: 'activity' }),
+  ]), 'project', results))
+  assert.deepEqual(got.map((x) => x.title), ['One', 'Three'])
+  assert.deepEqual(got[0].sources, [{ uri: 'https://a.test/food', title: 'Food Bank' }])
+  assert.equal(got[1].strand, 'activity')
   assert.deepEqual(got[0].outcomes, [2, 5])
-  assert.equal(got[0].strand, 'service')
 })
 
-test('falls back to the site name, and never uses an address from the model', () => {
-  const got = ideas(parseIdeas(answer([idea('One', { sourceSite: 'https://www.b.org/x' }), idea('Two', { sourceSite: 'made-up.org' })]), 'project', chunks))
-  assert.deepEqual(got.map((x) => x.sources.map((s) => s.uri)), [['https://g.test/b'], []])
-  assert.equal(got[0].strand, 'activity')
+test('refuses answers with no usable idea', () => {
+  assert.equal(parseIdeas(answer([idea('One', { sourceUrls: ['https://nope.test'] })]), 'service', results), null)
+  assert.equal(parseIdeas(answer([null, idea('')]), 'service', results), null)
+  assert.equal(parseIdeas('{"isCas":true', 'service', results), null)
+  assert.equal(parseIdeas('{"isCas":true,"reason":"","ideas":"x"}', 'service', results), null)
 })
 
-test('refuses answers without search results or without ideas', () => {
-  assert.equal(parseIdeas(answer([idea('One')]), 'service', []), null)
-  assert.equal(parseIdeas(answer([idea('One')]), 'service', [chunks[2]]), null)
-  assert.equal(parseIdeas(answer([null, idea('')]), 'service', chunks), null)
-  assert.equal(parseIdeas('{"isCas":true', 'service', chunks), null)
-  assert.deepEqual(parseIdeas('{"isCas":false,"reason":"No","ideas":[]}', 'service'), { rejected: 'No' })
-  assert.equal(ideas(parseIdeas(answer(['A', 'B', 'C', 'D', 'E'].map((x) => idea(x))), 'service', chunks)).length, 4)
+test('reports a rejected search and caps at four ideas', () => {
+  assert.deepEqual(parseIdeas('{"isCas":false,"reason":"No","ideas":[]}', 'service', results), { rejected: 'No' })
+  assert.equal(ideas(parseIdeas(answer(['A', 'B', 'C', 'D', 'E'].map((x) => idea(x))), 'service', results)).length, 4)
 })

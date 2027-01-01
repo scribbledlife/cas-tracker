@@ -34,7 +34,7 @@ export async function withCredit(run: () => Promise<{ rejected: string } | objec
     await refundCredit()
     console.error('Gemini call failed:', e instanceof Error ? e.message : e)
     return fail((e as { status?: number }).status === 429
-      ? `Gemini refused: quota reached. No credit was used. ${quotaHint}`
-      : 'Gemini did not return a usable answer. No credit was used. Try again.', 502)
+      ? `The AI service is over its quota. No credit was used. ${quotaHint}`
+      : 'The AI or search service did not return a usable answer. No credit was used. Try again.', 502)
   }
 }

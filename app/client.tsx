@@ -164,11 +164,11 @@ export function Recalibrate({ tracker, done, credits, weeks }: { tracker: string
   )
 }
 
-type Found = { ideas: Idea[]; sources: Source[]; suggestions: string }
+type Found = { ideas: Idea[]; sources: Source[] }
 
 const Sources = ({ list }: { list: Source[] }) => list.map((s) => <a key={s.uri} href={s.uri} target="_blank" rel="noopener">{s.title}</a>)
 
-// Results live only in this page: Google does not allow grounded results to be stored.
+// Results stay in this page only and are not saved.
 export function Scout({ credits, total, strands }: { credits: number; total: number; strands: [string, string][] }) {
   const [strand, setStrand] = useState('service')
   const [left, setLeft] = useState(credits)
@@ -194,7 +194,7 @@ export function Scout({ credits, total, strands }: { credits: number; total: num
         </div>
         <div><button className="primary" disabled={busy || !left}>{busy ? 'Scouting...' : 'Run scout'}</button></div>
         <p role="alert" className="bad">{error}</p>
-        <p className="muted">{left ? 'Uses 1 credit, also when a search is rejected as not CAS.' : 'No AI credits left.'} Your answers are sent to Google. Leave out your name, school and address.</p>
+        <p className="muted">{left ? 'Uses 1 credit, also when a search is rejected as not CAS.' : 'No AI credits left.'} Your answers are sent to Google and Tavily (search). Leave out your name, school and address.</p>
       </form>
       {found && (
         <section aria-label="Scout results" aria-live="polite" className="found">
@@ -215,8 +215,6 @@ export function Scout({ credits, total, strands }: { credits: number; total: num
             ))}
           </ul>
           <p className="all-sources"><span className="label">All sources</span> <Sources list={found.sources} /></p>
-          {/* Google requires its search suggestions to be shown unchanged. The sandbox keeps its HTML away from the app. */}
-          {found.suggestions && <iframe title="Google Search suggestions" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={`<meta name="color-scheme" content="dark"><base target="_blank">${found.suggestions}`} />}
           <p className="muted">The compliance check is an AI estimate. Confirm the details with the organization, and the fit with your CAS coordinator. Leaving this page clears the results.</p>
         </section>
       )}
