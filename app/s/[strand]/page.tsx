@@ -1,10 +1,10 @@
 import { notFound } from 'next/navigation'
 import { query } from '@/lib/db'
 import { inSection, listTrackers, SECTIONS, sectionName, STRANDS, type Tracker } from '@/lib/tracker'
-import { fmtDay, today, weekRange } from '@/lib/weeks'
-import { deleteTracker, saveTracker } from '../../actions'
-import { ConfirmButton } from '../../client'
-import { Header, Meter, Status, telemetry, totalMinutes, type Params } from '../../ui'
+import { fmtDay, statusOf, today } from '@/lib/weeks'
+import { deleteTracker, saveTracker, setCompleted } from '../../actions'
+import { ConfirmButton, RangeFields } from '../../client'
+import { Header, Meter, StatePill, Status, telemetry, totalMinutes, type Params } from '../../ui'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,9 +29,9 @@ function Form({ section, t }: { section: string; t?: Tracker }) {
         </label>
       </fieldset>
       <div className="row flush">
-        {!t && <label>Start date <input type="date" name="start" required defaultValue={today()} /></label>}
-        {!t && <label>Weeks <input type="number" name="weeks" required min={1} max={104} defaultValue={8} /></label>}
-        <label>Weekly goal (hours) <input type="number" name="hours" required min={0.5} max={40} step="any" defaultValue={t ? t.goal / 60 : 2} /></label>
+        {t
+          ? <label>Weekly goal (hours) <input type="number" name="hours" required min={0.5} max={40} step="any" defaultValue={t.goal / 60} /></label>
+          : <RangeFields initial={today()} />}
       </div>
       <div className="actions">
         <button className="primary">{t ? 'Save' : 'Create'}</button>
@@ -52,7 +52,7 @@ export default async function SectionPage({ params, searchParams }: { params: Pr
 
   const cards = await Promise.all(list.map(async (t) => {
     const [{ items }] = await query<{ items: number }>('SELECT count(*)::int AS items FROM evidence WHERE tracker_id = $1 AND deleted_at IS NULL', [t.id])
-    return { t, items, minutes: await totalMinutes(t.id), end: weekRange(t.weeks, t.start)[1] }
+    return { t, items, minutes: await totalMinutes(t.id) }
   }))
 
   const tel = await telemetry(list)
@@ -68,14 +68,21 @@ export default async function SectionPage({ params, searchParams }: { params: Pr
         {sp.add ? <Form section={section} /> : editing && <Form section={section} t={editing} />}
         {cards.length ? (
           <ul className="cards">
-            {cards.map(({ t, items, minutes, end }) => (
+            {cards.map(({ t, items, minutes }) => (
               <li key={t.id}>
                 <a href={`/t/${t.id}`} className="card module">
-                  <h2>{t.title}</h2>
-                  <span className="muted">{fmtDay(t.start)} - {fmtDay(end)} / {items} evidence{t.project && ' / CAS project'}</span>
+                  <span className="card-top"><h2>{t.title}</h2><StatePill t={t} /></span>
+                  <span className="muted">{fmtDay(t.start)} - {fmtDay(t.end)} / {t.weeks} week{t.weeks === 1 ? '' : 's'} / {items} evidence{t.project && ' / CAS project'}</span>
                   <Meter minutes={minutes} goal={t.goal * t.weeks} label="Hours" />
                 </a>
-                <a href={`/s/${section}?edit=${t.id}`} className="btn">Edit<span className="sr"> {t.title}</span></a>
+                <form action={setCompleted} className="card-actions">
+                  <input type="hidden" name="tracker" value={t.id} />
+                  <input type="hidden" name="section" value={section} />
+                  <a href={`/s/${section}?edit=${t.id}`} className="btn">Edit<span className="sr"> {t.title}</span></a>
+                  {t.completed
+                    ? <button name="completed" value="0">Reopen<span className="sr"> {t.title}</span></button>
+                    : statusOf(t, today()) !== 'COMPLETED' && <button name="completed" value="1">Mark completed<span className="sr"> {t.title}</span></button>}
+                </form>
               </li>
             ))}
           </ul>

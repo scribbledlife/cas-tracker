@@ -47,7 +47,7 @@ export async function allEvidence(t: Tracker) {
      FROM evidence e WHERE tracker_id = $1 ORDER BY evidence_date DESC, created_at DESC`,
     [t.id],
   )
-  return rows.map((e) => ({ ...e, week: weekOf(e.date, t.start, t.weeks) }))
+  return rows.map((e) => ({ ...e, week: weekOf(e.date, t.start, t.end) }))
 }
 
 export type Filters = { cat?: string; week?: string; lo?: string; q?: string }

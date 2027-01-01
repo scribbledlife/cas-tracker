@@ -2,10 +2,10 @@ import { notFound } from 'next/navigation'
 import { query } from '@/lib/db'
 import { allEvidence, CATEGORIES, MIME } from '@/lib/evidence'
 import { findTracker, outcomes, sectionName } from '@/lib/tracker'
-import { fmtDay, fmtHours, fmtWeek, today, weekOf, weekRange } from '@/lib/weeks'
+import { fmtDay, fmtHours, fmtWeek, statusOf, today, weekOf, weekRange } from '@/lib/weeks'
 import { deleteLog, saveLog, saveReflection } from '../../actions'
 import { ConfirmButton, GuardedForm, MinutesField, SourceField, WeekKeys } from '../../client'
-import { EvidenceCard, Header, Leds, Meter, OutcomeBoxes, OutcomeList, Status, telemetry, TrackerNav, type Params } from '../../ui'
+import { EvidenceCard, Header, Leds, Meter, OutcomeBoxes, OutcomeList, Status, Strands, telemetry, TrackerNav, type Params } from '../../ui'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,15 +18,15 @@ export default async function TrackerPage({ params, searchParams }: { params: Pr
   if (!t) notFound()
   const base = `/t/${t.id}`
   const now = today()
-  const current = weekOf(now, t.start, t.weeks)
+  const current = weekOf(now, t.start, t.end)
+  const status = statusOf(t, now)
   const asked = Number(sp.week)
-  const week = asked >= 1 && asked <= t.weeks && Number.isInteger(asked) ? asked : current === 'PRE' ? 1 : current === 'POST' ? t.weeks : current
-  const [first, last] = weekRange(week, t.start)
-  const end = weekRange(t.weeks, t.start)[1]
+  const week = asked >= 1 && asked <= t.weeks && Number.isInteger(asked) ? asked : status === 'COMPLETED' ? t.weeks : typeof current === 'number' ? current : 1
+  const [first, last] = weekRange(week, t.start, t.end)
 
   const logs = await query<Log>(
     'SELECT id, entry_date::text AS date, minutes, work_done AS work FROM log_entries WHERE tracker_id = $1 ORDER BY entry_date DESC, created_at DESC', [t.id])
-  const minutesIn = (w: number) => logs.filter((l) => weekOf(l.date, t.start, t.weeks) === w).reduce((s, l) => s + l.minutes, 0)
+  const minutesIn = (w: number) => logs.filter((l) => weekOf(l.date, t.start, t.end) === w).reduce((s, l) => s + l.minutes, 0)
   const rows = logs.filter((l) => l.date >= first && l.date <= last)
   const evidence = (await allEvidence(t)).filter((e) => !e.trashed && e.week === week)
   const reflect = sp.tab === 'reflect'
@@ -53,17 +53,17 @@ export default async function TrackerPage({ params, searchParams }: { params: Pr
       <Header title={t.title} crumbs={[['CAS', '/'], [sectionName(t.strands[0]), `/s/${t.strands[0]}`], [t.title]]} tel={tel}>
         <TrackerNav id={t.id} tab="tracker" />
       </Header>
-      <WeekKeys weeks={Math.min(8, t.weeks)} base={base} tab={reflect ? '&tab=reflect' : ''} />
+      <WeekKeys week={week} weeks={Math.min(8, t.weeks)} base={base} tab={reflect ? '&tab=reflect' : ''} />
       <aside aria-label="Weeks" className="module">
         <h2>Week selector <small>[W01-{fmtWeek(t.weeks)}]</small></h2>
         <ul className="weeks">
           {Array.from({ length: t.weeks }, (_, i) => i + 1).map((w) => {
             const [cls, text] = state(w)
-            const [from, to] = weekRange(w, t.start)
+            const [from, to] = weekRange(w, t.start, t.end)
             return (
               <li key={w}>
                 <a href={`${base}?week=${w}${reflect ? '&tab=reflect' : ''}`} className={`wk ${cls}`} aria-current={w === week ? 'true' : undefined}>
-                  <span className="wk-row"><b>{w <= 8 && <kbd className="key" aria-hidden="true">{w}</kbd>} {fmtWeek(w)}</b><span className="pill">{text}</span></span>
+                  <span className="wk-row"><b>{w <= 8 && <kbd className="key" aria-hidden="true">{w}</kbd>} {fmtWeek(w)}{w === current && <span className="now">NOW</span>}</b><span className="pill">{text}</span></span>
                   <span className="wk-row"><span>{fmtDay(from)} - {fmtDay(to)}</span><span>{fmtHours(minutesIn(w))}H</span></span>
                   <span className="meter" aria-hidden="true"><Leds minutes={minutesIn(w)} goal={t.goal} max={8} /></span>
                 </a>
@@ -99,7 +99,7 @@ export default async function TrackerPage({ params, searchParams }: { params: Pr
             <form action={saveLog} key={`${week}-${logs.length}`} className="row log-form">
               <input type="hidden" name="tracker" value={t.id} />
               <input type="hidden" name="week" value={week} />
-              <label>Date <input type="date" name="date" required min={t.start} max={end} defaultValue={week === current ? now : first} /></label>
+              <label>Date <input type="date" name="date" required min={t.start} max={t.end} defaultValue={week === current ? now : first} /></label>
               <MinutesField />
               <label className="grow">Task / build activity <input name="work" required /></label>
               <button className="primary">Commit to log</button>
@@ -112,7 +112,7 @@ export default async function TrackerPage({ params, searchParams }: { params: Pr
                     <tr key={l.id}>
                       {l === editing ? (
                         <>
-                          <td><input form="edit" type="date" name="date" aria-label="Date" required min={t.start} max={end} defaultValue={l.date} /></td>
+                          <td><input form="edit" type="date" name="date" aria-label="Date" required min={t.start} max={t.end} defaultValue={l.date} /></td>
                           <td><input form="edit" type="number" name="minutes" aria-label="Minutes" required min={1} max={1440} defaultValue={l.minutes} /></td>
                           <td className="wide"><input form="edit" name="work" aria-label="Task / build activity" required autoFocus defaultValue={l.work} /></td>
                         </>
@@ -123,7 +123,7 @@ export default async function TrackerPage({ params, searchParams }: { params: Pr
                           <td className="wide">{l.work}</td>
                         </>
                       )}
-                      <td>{t.strands.map((x) => <abbr key={x} title={sectionName(x)} className="strand">[{x[0].toUpperCase()}]</abbr>)}</td>
+                      <td><Strands t={t} /></td>
                       {/* Verified = the week has at least one piece of evidence behind it. */}
                       <td>{evidence.length ? <span className="good">[VERIFIED]</span> : <span className="muted">[NO EVIDENCE]</span>}</td>
                       <td>

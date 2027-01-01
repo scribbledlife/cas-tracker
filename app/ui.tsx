@@ -2,8 +2,8 @@ import type { CSSProperties, ReactNode } from 'react'
 import { query } from '@/lib/db'
 import { isImage, type Evidence } from '@/lib/evidence'
 import { peekStored } from '@/lib/storage'
-import type { Outcome, Tracker } from '@/lib/tracker'
-import { fmtDay, fmtHours, fmtWeek, today, weekOf } from '@/lib/weeks'
+import { sectionName, type Outcome, type Tracker } from '@/lib/tracker'
+import { fmtDay, fmtHours, fmtWeek, statusOf, today, weekOf } from '@/lib/weeks'
 
 export type Params = Promise<Record<string, string | undefined>>
 
@@ -33,16 +33,17 @@ export function Meter({ minutes, goal, label, max, percent }: { minutes: number;
   )
 }
 
-export async function totalMinutes(trackerId: string) {
-  const [{ total }] = await query<{ total: number }>('SELECT coalesce(sum(minutes), 0)::int AS total FROM log_entries WHERE tracker_id = $1', [trackerId])
+export async function totalMinutes(trackerId: string, [from, to] = ['-infinity', 'infinity']) {
+  const [{ total }] = await query<{ total: number }>(
+    'SELECT coalesce(sum(minutes), 0)::int AS total FROM log_entries WHERE tracker_id = $1 AND entry_date BETWEEN $2::text::date AND $3::text::date', [trackerId, from, to])
   return total
 }
 
-// Week and hours cover experiences that have not ended (all of them once every one has). Outcomes count tags on evidence and reflections, across all.
+// Week and hours cover experiences that are not completed (all of them once every one has). Outcomes count tags on evidence and reflections, across all.
 export async function telemetry(trackers: Tracker[]) {
   const live = trackers
-    .map((t) => ({ t, week: weekOf(today(), t.start, t.weeks) }))
-    .filter((a) => a.week !== 'POST')
+    .filter((t) => statusOf(t, today()) !== 'COMPLETED')
+    .map((t) => ({ t, week: weekOf(today(), t.start, t.end) }))
     .sort((a, b) => a.t.start.localeCompare(b.t.start))
   const running = live.filter((a) => a.week !== 'PRE')
   const counted = live.length ? live.map((a) => a.t) : trackers
@@ -54,7 +55,7 @@ export async function telemetry(trackers: Tracker[]) {
      WHERE r.tracker_id = ANY($1::uuid[])`, [trackers.map((t) => t.id)])
   const week = running.length
     ? `${fmtWeek(running[0].week)}/${String(running[0].t.weeks).padStart(2, '0')}${running.length > 1 ? ` +${running.length - 1}` : ''}`
-    : live.length ? `Starts ${fmtDay(live[0].t.start)}` : trackers.length ? 'Finished' : '--'
+    : live.length ? `Starts ${fmtDay(live[0].t.start)}` : trackers.length ? 'Completed' : '--'
   return { week, minutes, goal: counted.reduce((sum, t) => sum + t.goal * t.weeks, 0), covered: covered.map((r) => r.id) }
 }
 type Telemetry = Awaited<ReturnType<typeof telemetry>>
@@ -86,6 +87,13 @@ export function Header({ title, crumbs, tel, children }: { title: string; crumbs
     </header>
   )
 }
+
+export function StatePill({ t }: { t: Tracker }) {
+  const state = statusOf(t, today())
+  return <span className={`pill ${state.toLowerCase()}`}>[{state}]</span>
+}
+
+export const Strands = ({ t }: { t: Tracker }) => t.strands.map((x) => <abbr key={x} title={sectionName(x)} className="strand">[{x[0].toUpperCase()}]</abbr>)
 
 export function TrackerNav({ id, tab }: { id: string; tab: 'tracker' | 'locker' }) {
   return (

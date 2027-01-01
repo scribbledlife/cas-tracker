@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
+import { isDate, weekCount } from '@/lib/weeks'
 
 export function ConfirmButton({ ask, ...props }: { ask: string } & ComponentProps<'button'>) {
   return <button {...props} onClick={(e) => { if (!confirm(ask)) e.preventDefault() }} />
@@ -65,8 +66,30 @@ export function MinutesField() {
   )
 }
 
+// Length and target follow from the dates, so they are shown and never typed.
+export function RangeFields({ initial }: { initial: string }) {
+  const [start, setStart] = useState(initial)
+  const [end, setEnd] = useState('')
+  const [hours, setHours] = useState('2')
+  const weeks = isDate(start) && isDate(end) && end >= start ? weekCount(start, end) : 0
+  return (
+    <>
+      <label>Start date <input type="date" name="start" required value={start} onChange={(e) => setStart(e.target.value)} /></label>
+      <label>End date <input type="date" name="end" required min={start} value={end} onChange={(e) => setEnd(e.target.value)} /></label>
+      <label>Weekly goal (hours) <input type="number" name="hours" required min={0.5} max={40} step="any" value={hours} onChange={(e) => setHours(e.target.value)} /></label>
+      <output className="target">{weeks ? `${weeks} week${weeks === 1 ? '' : 's'} / ${(weeks * Number(hours)).toFixed(1)}H target` : 'Pick an end date'}</output>
+    </>
+  )
+}
+
+// Keeps the open week in view when the list is long enough to scroll.
 // Keys 1-8 jump to a week. Ignored while typing or with a modifier held.
-export function WeekKeys({ weeks, base, tab }: { weeks: number; base: string; tab: string }) {
+export function WeekKeys({ week, weeks, base, tab }: { week: number; weeks: number; base: string; tab: string }) {
+  useEffect(() => {
+    const card = document.querySelector('.wk[aria-current]')!, list = card.closest('.weeks')!
+    const a = card.getBoundingClientRect(), b = list.getBoundingClientRect()
+    list.scrollBy({ top: a.top - b.top - (b.height - a.height) / 2, left: a.left - b.left - (b.width - a.width) / 2, behavior: 'instant' })
+  }, [week])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target instanceof Element ? e.target : null

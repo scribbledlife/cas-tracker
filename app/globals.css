@@ -102,14 +102,16 @@ main .bar .meter i { width: 24px; }
 .wk .meter i, .tile .meter i { flex: 1; width: auto; height: 8px; }
 
 /* week selector */
-.weeks { display: grid; gap: 8px; margin-top: 16px; }
+/* eight cards fit, longer experiences scroll. The padding keeps focus rings from being cut off. */
+.weeks { display: grid; gap: 8px; margin: 12px -4px 0; padding: 4px; max-height: 680px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--edge) var(--well); }
 .wk { display: grid; gap: 4px; padding: 8px; background: var(--well); border: 1px solid var(--line); color: var(--muted); font-size: 13px; line-height: 18px; text-decoration: none; }
 .wk:hover { border-color: var(--edge); }
 .wk-row { display: flex; justify-content: space-between; gap: 8px; }
 .wk b { color: var(--text); }
 .pill { font-size: 11px; font-weight: 600; }
-.wk.met .pill { color: var(--green); }
-.wk.current .pill { color: var(--amber); }
+.now { margin-left: 8px; padding: 0 4px; border: 1px solid var(--edge); color: var(--amber); font-size: 11px; font-weight: 600; }
+.wk.met .pill, .pill.completed { color: var(--green); }
+.wk.current .pill, .pill.active { color: var(--amber); }
 .wk.under .pill { color: var(--red); }
 /* selected: amber L brackets at the corners in place of a border */
 .wk[aria-current], .ecard[aria-current] { border-color: transparent; background: var(--tl) 0 0, var(--tr) 100% 0, var(--bl) 0 100%, var(--br) 100% 100%, #1b232a; background-repeat: no-repeat; background-origin: border-box; }
@@ -133,6 +135,7 @@ main .bar .meter i { width: 24px; }
 .bar:not(.module), .row:not(.flush) { border-bottom: 1px solid var(--line); }
 .row { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 16px; padding: 16px; }
 .row.flush { padding: 0; }
+.target { line-height: 40px; font-weight: 600; font-size: 13px; text-transform: uppercase; color: var(--amber); }
 .stack { display: grid; gap: 16px; padding: 16px; }
 .dock .stack { padding: 0; }
 label { display: grid; gap: 8px; font-size: 13px; color: var(--muted); }
@@ -225,6 +228,11 @@ pre.thumb { padding: 8px; overflow: hidden; font: 11px/16px var(--mono), monospa
 /* home and section pages */
 .lead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 8px; padding: 24px 0 8px; font-size: 13px; }
 .lead p { font-size: 24px; }
+/* what the student is working on now */
+.focus { padding: 16px; display: grid; gap: 16px; }
+.focus-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px 24px; padding: 8px 16px; border: 1px solid var(--line); background: var(--well); font-size: 13px; }
+.focus-title { margin-right: 8px; color: var(--text); font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.focus-row .meter i { width: 24px; }
 .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .tile { height: 100%; display: grid; justify-items: center; gap: 16px; padding: 32px 16px 16px; color: var(--text); text-decoration: none; text-align: center; font-size: 13px; }
 .tile .meter { width: 100%; }
@@ -239,7 +247,10 @@ pre.thumb { padding: 8px; overflow: hidden; font: 11px/16px var(--mono), monospa
 .cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .cards li { display: flex; gap: 8px; }
 .card { flex: 1; display: grid; gap: 8px; padding: 16px; color: var(--text); font-size: 13px; text-decoration: none; }
-.cards li > .btn { display: flex; align-items: center; }
+.card-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.pill.upcoming { color: var(--muted); }
+.card-actions { display: grid; gap: 8px; }
+.card-actions > * { align-content: center; }
 
 .boot { display: none; }
 
@@ -281,6 +292,10 @@ pre.thumb { padding: 8px; overflow: hidden; font: 11px/16px var(--mono), monospa
   .center { margin: 0; justify-items: start; }
   .readout { flex-wrap: wrap; }
   .weeks { display: flex; overflow-x: auto; padding: 4px 4px 8px; }
+  .focus-row { grid-template-columns: minmax(0, 1fr); }
+  .focus-row .btn { justify-self: start; }
+  .cards li { flex-direction: column; }
+  .card-actions { display: flex; }
   .weeks li { flex: 0 0 216px; }
   .log-form .grow { flex-basis: 100%; }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }

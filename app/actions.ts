@@ -5,7 +5,7 @@ import { query } from '@/lib/db'
 import { insertEvidence, parseEvidence, UserError } from '@/lib/evidence'
 import { removeStored } from '@/lib/storage'
 import { currentUserId, findTracker, pickOutcomes, SECTIONS, STRANDS } from '@/lib/tracker'
-import { isDate, weekOf } from '@/lib/weeks'
+import { isDate, weekCount, weekOf } from '@/lib/weeks'
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? '').trim()
 
@@ -21,7 +21,7 @@ export async function saveLog(fd: FormData) {
   const date = str(fd, 'date')
   const minutes = Number(str(fd, 'minutes'))
   const work = str(fd, 'work')
-  const week = isDate(date) ? weekOf(date, t.start, t.weeks) : 'PRE'
+  const week = isDate(date) ? weekOf(date, t.start, t.end) : 'PRE'
 
   const err =
     typeof week !== 'number' ? 'Date must be inside the project weeks.'
@@ -123,16 +123,18 @@ export async function saveTracker(fd: FormData) {
   const title = str(fd, 'title')
   const strands = STRANDS.filter((x) => fd.getAll('strand').includes(x))
   const goal = Math.round(Number(str(fd, 'hours')) * 60)
-  // Start date and length are fixed after creation, so existing logs never fall outside the range.
+  // Dates are fixed after creation, so existing logs never fall outside the range.
   const start = old?.start ?? str(fd, 'start')
-  const weeks = old?.weeks ?? Number(str(fd, 'weeks'))
+  const end = old?.end ?? str(fd, 'end')
+  const weeks = weekCount(start, end)
 
   const err =
     !title || title.length > 60 ? 'Title must be 1 to 60 characters.'
     : !strands.length ? 'Pick at least one strand.'
     : !(goal >= 30 && goal <= 2400) ? 'Weekly goal must be 0.5 to 40 hours.'
     : !isDate(start) ? 'Start date is not valid.'
-    : !Number.isInteger(weeks) || weeks < 1 || weeks > 104 ? 'Length must be 1 to 104 weeks.'
+    : !isDate(end) || end < start ? 'End date must be on or after the start date.'
+    : weeks > 104 ? 'An experience can last up to 104 weeks.'
     : ''
   if (err) redirect(`/s/${section}?${new URLSearchParams({ ...(id ? { edit: id } : { add: '1' }), err })}`)
 
@@ -145,11 +147,18 @@ export async function saveTracker(fd: FormData) {
     redirect(`/s/${section}?ok=Experience+saved`)
   }
   const [made] = await query<{ id: string }>(
-    `INSERT INTO trackers (user_id, title, strands, is_cas_project, weekly_goal_minutes, start_date, week_count)
-     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-    [...fields, start, weeks],
+    `INSERT INTO trackers (user_id, title, strands, is_cas_project, weekly_goal_minutes, start_date, end_date, week_count)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+    [...fields, start, end, weeks],
   )
   redirect(`/t/${made.id}?ok=Experience+created`)
+}
+
+export async function setCompleted(fd: FormData) {
+  const t = await own(fd)
+  const done = str(fd, 'completed') === '1'
+  await query('UPDATE trackers SET completed = $2 WHERE id = $1', [t.id, done])
+  redirect(`/s/${sectionOf(fd)}?ok=${done ? 'Marked+completed' : 'Reopened'}`)
 }
 
 export async function deleteTracker(fd: FormData) {

@@ -19,6 +19,10 @@ CREATE TABLE IF NOT EXISTS trackers (
   created_at          timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS trackers_user ON trackers (user_id);
+-- Added after V1. Older rows get the end date their week count implied.
+ALTER TABLE trackers ADD COLUMN IF NOT EXISTS end_date date;
+ALTER TABLE trackers ADD COLUMN IF NOT EXISTS completed boolean NOT NULL DEFAULT false;  -- marked by hand
+UPDATE trackers SET end_date = start_date + week_count * 7 - 1 WHERE end_date IS NULL;
 
 CREATE TABLE IF NOT EXISTS log_entries (
   id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),

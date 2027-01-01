@@ -1,6 +1,6 @@
 import { query } from './db'
 
-export type Tracker = { id: string; title: string; start: string; weeks: number; goal: number; strands: string[]; project: boolean }
+export type Tracker = { id: string; title: string; start: string; end: string; completed: boolean; weeks: number; goal: number; strands: string[]; project: boolean }
 export type Outcome = { id: number; label: string }
 
 export const STRANDS = ['creativity', 'activity', 'service']
@@ -15,7 +15,7 @@ export const currentUserId = async () => '00000000-0000-4000-8000-000000000001'
 
 export const listTrackers = async () =>
   query<Tracker>(
-    `SELECT id, title, start_date::text AS start, week_count AS weeks, weekly_goal_minutes AS goal,
+    `SELECT id, title, start_date::text AS start, end_date::text AS end, completed, week_count AS weeks, weekly_goal_minutes AS goal,
             strands, is_cas_project AS project
      FROM trackers WHERE user_id = $1 ORDER BY created_at`,
     [await currentUserId()],

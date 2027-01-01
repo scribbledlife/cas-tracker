@@ -12,15 +12,22 @@ export function daysBetween(a: string, b: string) {
   return (toMs(b) - toMs(a)) / DAY
 }
 
-export function weekOf(date: string, start: string, count: number): Week {
-  const week = Math.floor(daysBetween(start, date) / 7) + 1
-  return week < 1 ? 'PRE' : week > count ? 'POST' : week
+// Weeks run from the start date. The last one is shorter when the range is not a whole number of weeks.
+export const weekCount = (start: string, end: string) => Math.floor(daysBetween(start, end) / 7) + 1
+
+export function weekOf(date: string, start: string, end: string): Week {
+  return date < start ? 'PRE' : date > end ? 'POST' : weekCount(start, date)
 }
 
-export function weekRange(week: number, start: string): [string, string] {
+export function weekRange(week: number, start: string, end: string): [string, string] {
   const first = toMs(start) + (week - 1) * 7 * DAY
-  return [toDate(first), toDate(first + 6 * DAY)]
+  const last = toDate(first + 6 * DAY)
+  return [toDate(first), last < end ? last : end]
 }
+
+export type State = 'ACTIVE' | 'UPCOMING' | 'COMPLETED'
+export const statusOf = (t: { start: string; end: string; completed: boolean }, now: string): State =>
+  t.completed || now > t.end ? 'COMPLETED' : now < t.start ? 'UPCOMING' : 'ACTIVE'
 
 // Local calendar date. toISOString() alone would give tomorrow's date in the evening.
 export function today() {

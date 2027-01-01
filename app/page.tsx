@@ -1,6 +1,6 @@
 import { inSection, listTrackers, outcomes, SECTIONS, sectionName } from '@/lib/tracker'
-import { fmtHours } from '@/lib/weeks'
-import { Header, Icon, Leds, OutcomeList, Status, step, telemetry, totalMinutes } from './ui'
+import { fmtDay, fmtHours, fmtWeek, statusOf, today, weekOf, weekRange } from '@/lib/weeks'
+import { Header, Icon, Leds, Meter, OutcomeList, Status, step, Strands, telemetry, totalMinutes } from './ui'
 
 export const dynamic = 'force-dynamic'
 
@@ -15,6 +15,15 @@ export default async function Home() {
   const tel = await telemetry(trackers)
   const hours = new Map(await Promise.all(trackers.map(async (t) => [t.id, await totalMinutes(t.id)] as const)))
 
+  const now = today()
+  const running = trackers.filter((t) => statusOf(t, now) === 'ACTIVE')
+  const next = trackers.filter((t) => statusOf(t, now) === 'UPCOMING').sort((a, b) => a.start.localeCompare(b.start))
+  const focus = await Promise.all((running.length ? running : next.slice(0, 1)).map(async (t) => {
+    const week = running.length ? Number(weekOf(now, t.start, t.end)) : 1
+    const range = weekRange(week, t.start, t.end)
+    return { t, week, range, minutes: await totalMinutes(t.id, range) }
+  }))
+
   const projects = trackers.filter((t) => t.project).length
   const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
@@ -27,6 +36,20 @@ export default async function Home() {
       <Header title="CAS" crumbs={[['CAS']]} tel={tel} />
       <main>
         <div className="lead"><p>Your CAS, in one place.</p><span className="muted">{count(trackers.length, 'experience')} / {count(projects, 'CAS project')}</span></div>
+        <section className="focus module" aria-labelledby="focus">
+          <h2 id="focus">{running.length || !focus.length ? 'Active now' : 'Up next'}</h2>
+          {focus.map(({ t, week, range, minutes }) => (
+            <div key={t.id} className="focus-row">
+              <div>
+                <a href={`/t/${t.id}`} className="focus-title">{t.title}</a> <Strands t={t} />
+                <p className="muted">{running.length ? '' : 'Starts '}{fmtDay(range[0])}{running.length > 0 && ` - ${fmtDay(range[1])}`} / {fmtWeek(week)} of {t.weeks}</p>
+              </div>
+              <Meter minutes={minutes} goal={t.goal} label={running.length ? 'This week' : 'Week 1'} max={8} />
+              <a href={`/t/${t.id}?week=${week}`} className="btn primary">{running.length ? 'Log this week' : 'Log week 1'}<span className="sr"> for {t.title}</span></a>
+            </div>
+          ))}
+          {!focus.length && <p className="muted">Nothing running or coming up. Open a strand to add an experience.</p>}
+        </section>
         <ul className="tiles">
           {SECTIONS.map((s) => {
             const mine = trackers.filter((t) => inSection(t, s))

@@ -41,7 +41,7 @@ export async function GET(req: Request) {
     const journal = [`# ${t.title}: journal`, '', `Total: ${fmtHours(total)} of ${fmtHours(t.goal * t.weeks)} hours`, '']
     for (let w = 1; w <= t.weeks; w++) {
       const r = refs.find((x) => x.week === w)
-      journal.push(`## Week ${w}`, '', ...logs.filter((l) => weekOf(l.date, t.start, t.weeks) === w).map((l) => `- ${l.date}, ${l.minutes} min: ${l.work}`), '')
+      journal.push(`## Week ${w}`, '', ...logs.filter((l) => weekOf(l.date, t.start, t.end) === w).map((l) => `- ${l.date}, ${l.minutes} min: ${l.work}`), '')
       if (r) journal.push('### Reflection', '', r.body, '', `Outcomes: ${loText(r.lo)}`, '')
     }
     zip['journal.md'] = strToU8(journal.join('\n'))
