@@ -6,7 +6,7 @@ import { allEvidence, CATEGORIES, MIME } from '@/lib/evidence'
 import { findTracker, outcomes, sectionName } from '@/lib/tracker'
 import { fmtDay, fmtHours, fmtWeek, openWeeks, statusOf, today, weekOf, weekRange } from '@/lib/weeks'
 import { deleteLog, saveLog, saveReflection } from '../../actions'
-import { ArchitectForm, ConfirmButton, GuardedForm, MinutesField, Recalibrate, SourceField, WeekKeys } from '../../client'
+import { ArchitectForm, ConfirmButton, GuardedForm, MinutesField, Recalibrate, ResetCredits, SourceField, WeekKeys } from '../../client'
 import { EvidenceCard, Header, Leds, Meter, OutcomeBoxes, OutcomeList, Status, Strands, telemetry, TrackerNav, type Params } from '../../ui'
 
 export const dynamic = 'force-dynamic'
@@ -88,6 +88,7 @@ export default async function TrackerPage({ params, searchParams }: { params: Pr
             <div className="ai">
               <a href={sp.plan ? here : `${here}&plan=1`} className="btn" aria-expanded={Boolean(sp.plan)}>Mission Architect</a>
               <span className="label">AI credits: <b>{ai.remaining}/{ai.total}</b></span>
+              <ResetCredits />
             </div>
           )}
           <Meter minutes={minutesIn(week)} goal={t.goal} label="This week" />

@@ -16,7 +16,10 @@ const PHRASE: Record<string, string> = {
 export async function askScout(s: Search) {
   // Step 1: real web results. Step 2: Gemini writes ideas from those results only.
   const results = await tavilySearch(`${PHRASE[s.strand]} for high school students in ${s.city}, interests: ${s.interests}`)
-  if (!results.length) return null
+  if (!results.length) {
+    console.error('[scout] Tavily returned no results for this search')
+    return null
+  }
 
   const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY })
   const res = await ai.models.generateContent({
@@ -70,5 +73,7 @@ Plain text only.`,
       abortSignal: AbortSignal.timeout(60_000),
     },
   })
-  return parseIdeas(res.text ?? '', s.strand, results)
+  const out = parseIdeas(res.text ?? '', s.strand, results)
+  if (!out) console.error('[scout] Gemini answer did not match the schema:', (res.text ?? '').slice(0, 500))
+  return out
 }

@@ -1,26 +1,40 @@
 export type Source = { uri: string; title: string }
 export type Idea = { title: string; strand: string; organization: string; summary: string; unpaid: boolean; need: string; outcomes: number[]; sources: Source[] }
+export type Found = { ideas: Idea[]; sources: Source[] }
 type Result = { url: string; title: string }
 
-// Sources come only from the search results we sent. A URL the model writes itself is dropped.
-export function parseIdeas(text: string, strand: string, results: Result[]): { rejected: string } | { ideas: Idea[] } | null {
-  let data
-  try { data = JSON.parse(text) } catch { return null }
-  if (data?.isCas === false) return { rejected: String(data.reason || 'This is not a CAS search.').slice(0, 200) }
-  if (data?.isCas !== true || !Array.isArray(data.ideas)) return null
+const clean = (v: unknown, max = 300) => (typeof v === 'string' ? v.trim().slice(0, max).trim() : '')
 
-  const clean = (v: unknown, max = 300) => (typeof v === 'string' ? v.trim().slice(0, max).trim() : '')
-  const ideas: Idea[] = data.ideas.flatMap((x: Record<string, unknown> | null) => {
-    const title = clean(x?.title, 60), organization = clean(x?.organization, 100), summary = clean(x?.summary), need = clean(x?.genuineNeed)
-    if (!title || !organization || !summary || !need) return []
-    const asked = Array.isArray(x?.sourceUrls) ? x.sourceUrls.map(String) : []
+// Sources come only from the search results we sent. A URL the model writes itself is dropped,
+// and so is an idea with no real source. Missing text gets a safe fallback instead of failing the whole answer.
+export function parseIdeas(text: string, strand: string, results: Result[]): { rejected: string } | Found | null {
+  let data: unknown
+  try { data = JSON.parse(text) } catch { return null }
+  if (!data || typeof data !== 'object') return null
+  const d = data as Record<string, unknown>
+  if (d.isCas === false) return { rejected: clean(d.reason, 200) || 'This is not a CAS search.' }
+  if (d.isCas !== true || !Array.isArray(d.ideas)) return null
+
+  const ideas: Idea[] = d.ideas.flatMap((x: unknown) => {
+    if (!x || typeof x !== 'object') return []
+    const o = x as Record<string, unknown>
+    const asked = Array.isArray(o.sourceUrls) ? o.sourceUrls.map(String) : []
     const sources = results.filter((r) => asked.includes(r.url)).map((r) => ({ uri: r.url, title: r.title || 'Source' }))
     if (!sources.length) return []
     return [{
-      title, organization, summary, need, sources, unpaid: x?.unpaid === true,
-      strand: ['creativity', 'activity', 'service'].find((s) => s === strand || (strand === 'project' && s === x?.strand)) ?? 'service',
-      outcomes: Array.isArray(x?.outcomes) ? [...new Set<number>(x.outcomes)].filter((n) => Number.isInteger(n) && n >= 1 && n <= 7).sort() : [],
+      title: clean(o.title, 60) || sources[0].title,
+      organization: clean(o.organization, 100) || sources[0].title,
+      summary: clean(o.summary) || 'Open the source for details.',
+      need: clean(o.genuineNeed) || '',
+      unpaid: o.unpaid === true,
+      strand: ['creativity', 'activity', 'service'].find((s) => s === strand || (strand === 'project' && s === o.strand)) ?? 'service',
+      outcomes: Array.isArray(o.outcomes) ? [...new Set<number>(o.outcomes)].filter((n) => Number.isInteger(n) && n >= 1 && n <= 7).sort() : [],
+      sources,
     }]
   }).slice(0, 4)
-  return ideas.length ? { ideas } : null
+  if (!ideas.length) return null
+
+  const seen = new Set<string>()
+  const sources = ideas.flatMap((i) => i.sources).filter((s) => !seen.has(s.uri) && seen.add(s.uri))
+  return { ideas, sources }
 }

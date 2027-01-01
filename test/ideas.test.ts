@@ -21,9 +21,16 @@ test('keeps sources only when they match a real search result', () => {
 
 test('refuses answers with no usable idea', () => {
   assert.equal(parseIdeas(answer([idea('One', { sourceUrls: ['https://nope.test'] })]), 'service', results), null)
-  assert.equal(parseIdeas(answer([null, idea('')]), 'service', results), null)
+  assert.equal(parseIdeas(answer([null, 'text', 7]), 'service', results), null)
   assert.equal(parseIdeas('{"isCas":true', 'service', results), null)
   assert.equal(parseIdeas('{"isCas":true,"reason":"","ideas":"x"}', 'service', results), null)
+})
+
+test('fills missing text with safe fallbacks and collects unique sources', () => {
+  const r = parseIdeas(answer([idea('', { organization: '', summary: '', genuineNeed: undefined, sourceUrls: ['https://a.test/food'] }), idea('Two', { sourceUrls: ['https://a.test/food'] })]), 'service', results)
+  assert.ok(r && 'ideas' in r)
+  assert.deepEqual(r.ideas[0], { title: 'Food Bank', strand: 'service', organization: 'Food Bank', summary: 'Open the source for details.', unpaid: true, need: '', outcomes: [2, 5], sources: [{ uri: 'https://a.test/food', title: 'Food Bank' }] })
+  assert.deepEqual(r.sources, [{ uri: 'https://a.test/food', title: 'Food Bank' }])
 })
 
 test('reports a rejected search and caps at four ideas', () => {

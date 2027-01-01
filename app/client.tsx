@@ -1,9 +1,10 @@
 'use client'
 
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
-import type { Idea, Source } from '@/lib/ideas'
+import type { Found, Idea, Source } from '@/lib/ideas'
 import { LEVELS } from '@/lib/plan'
 import { isDate, weekCount } from '@/lib/weeks'
+import { resetCredits } from './actions'
 
 export function ConfirmButton({ ask, ...props }: { ask: string } & ComponentProps<'button'>) {
   return <button {...props} onClick={(e) => { if (!confirm(ask)) e.preventDefault() }} />
@@ -107,10 +108,10 @@ export function WeekKeys({ week, weeks, base, tab }: { week: number; weeks: numb
 }
 
 // One AI request. With `done`, success reloads that page so the new data comes from the database.
-function useAi<T>(path: string, done?: string) {
+function useAi(path: string, done?: string) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const run = async (body: Record<string, string>): Promise<(Partial<T> & { remaining?: number }) | null> => {
+  const run = async (body: Record<string, string>): Promise<Record<string, unknown> | null> => {
     setBusy(true)
     setError('')
     const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null)
@@ -119,11 +120,11 @@ function useAi<T>(path: string, done?: string) {
       location.assign(done)
       return data
     }
-    if (!res?.ok) setError(data?.error ?? 'The app did not answer. Is it still running?')
+    if (!res?.ok) setError(typeof data?.error === 'string' ? data.error : 'The app did not answer. Is it still running?')
     setBusy(false)
     return data
   }
-  return { busy, error, run }
+  return { busy, error, setError, run }
 }
 
 type ArchitectProps = { tracker: string; done: string; credits: number; brief: { goal: string; level: string; gear: string }; replaces: boolean; children: ReactNode }
@@ -164,7 +165,33 @@ export function Recalibrate({ tracker, done, credits, weeks }: { tracker: string
   )
 }
 
-type Found = { ideas: Idea[]; sources: Source[] }
+// Dev only (the server refuses it outside development too).
+export function ResetCredits() {
+  if (process.env.NODE_ENV !== 'development') return null
+  return (
+    <button type="button" className="dev-reset" onClick={async (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      await resetCredits()
+      location.reload()
+    }}>[ RESET ]</button>
+  )
+}
+
+const text = (v: unknown, fallback = '') => (typeof v === 'string' ? v : fallback)
+const links = (v: unknown): Source[] => (Array.isArray(v) ? v : []).flatMap((s: Partial<Source> | null) =>
+  typeof s?.uri === 'string' && /^https?:\/\//i.test(s.uri) ? [{ uri: s.uri, title: text(s.title, 'Source') }] : [])
+
+// Checks an answer from /api/scout before anything renders. Returns null if it is not usable.
+function toFound(data: Record<string, unknown>): Found | null {
+  if (!Array.isArray(data.ideas)) return null
+  const ideas = data.ideas.flatMap((x: Partial<Idea> | null): Idea[] => x && typeof x === 'object' ? [{
+    title: text(x.title, 'Untitled'), organization: text(x.organization), summary: text(x.summary), need: text(x.need),
+    unpaid: x.unpaid === true, strand: text(x.strand, 'service'), sources: links(x.sources),
+    outcomes: (Array.isArray(x.outcomes) ? x.outcomes : []).filter((n): n is number => typeof n === 'number'),
+  }] : [])
+  return { ideas, sources: links(data.sources) }
+}
 
 const Sources = ({ list }: { list: Source[] }) => list.map((s) => <a key={s.uri} href={s.uri} target="_blank" rel="noopener">{s.title}</a>)
 
@@ -173,16 +200,20 @@ export function Scout({ credits, total, strands }: { credits: number; total: num
   const [strand, setStrand] = useState('service')
   const [left, setLeft] = useState(credits)
   const [found, setFound] = useState<Found & { section: string }>()
-  const { busy, error, run } = useAi<Found>('/api/scout')
+  const { busy, error, setError, run } = useAi('/api/scout')
   return (
     <details className="scout module">
-      <summary><span className="btn">Scout terminal</span><span className="label">AI credits: <b>{left}/{total}</b></span></summary>
+      <summary><span className="btn">Scout terminal</span><span className="label">AI credits: <b>{left}/{total}</b></span><ResetCredits /></summary>
       <form className="stack" onSubmit={async (e) => {
         e.preventDefault()
         const fd = new FormData(e.currentTarget)
+        setFound(undefined)
         const data = await run({ strand, city: String(fd.get('city')), interests: String(fd.get('interests')), availability: String(fd.get('availability')) })
-        if (data?.remaining !== undefined) setLeft(data.remaining)
-        if (data?.ideas) setFound({ ...(data as Found), section: strand })
+        if (typeof data?.remaining === 'number') setLeft(data.remaining)
+        if (data?.ok !== true) return
+        const next = toFound(data)
+        if (next) setFound({ ...next, section: strand })
+        else setError('Scout returned an answer the page could not read. Try again.')
       }}>
         <div className="actions" role="group" aria-label="Strand">
           {strands.map(([id, name]) => <button key={id} type="button" aria-pressed={strand === id} onClick={() => setStrand(id)}>{name}</button>)}
@@ -193,14 +224,15 @@ export function Scout({ credits, total, strands }: { credits: number; total: num
           <label>Weekly availability (optional) <input name="availability" maxLength={100} placeholder="3 hours, Saturdays" /></label>
         </div>
         <div><button className="primary" disabled={busy || !left}>{busy ? 'Scouting...' : 'Run scout'}</button></div>
-        <p role="alert" className="bad">{error}</p>
+        {error && <p role="alert" className="scout-error"><b>ERROR</b> {error}</p>}
         <p className="muted">{left ? 'Uses 1 credit, also when a search is rejected as not CAS.' : 'No AI credits left.'} Your answers are sent to Google and Tavily (search). Leave out your name, school and address.</p>
       </form>
-      {found && (
+      {found && !found.ideas.length && <p className="muted">Scout found no usable ideas for this search. Try other interests or a wider city.</p>}
+      {found && found.ideas.length > 0 && (
         <section aria-label="Scout results" aria-live="polite" className="found">
           <ul className="ideas">
-            {found.ideas.map((x) => (
-              <li key={x.title} className="idea">
+            {found.ideas.map((x, i) => (
+              <li key={i} className="idea">
                 <h3>{x.title}</h3>
                 <p className="muted">{x.organization}</p>
                 <p>{x.summary}</p>

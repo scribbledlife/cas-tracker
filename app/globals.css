@@ -188,6 +188,10 @@ fieldset { border: 1px solid var(--line); padding: 8px 16px 16px; min-width: 0; 
 .scout summary:hover .btn, .scout[open] summary .btn { border-color: var(--amber); }
 .scout[open] summary .btn { color: var(--amber); background: var(--well); }
 .scout .stack { padding: 16px 0 0; }
+.scout-error { border: 1px solid var(--red); padding: 8px 12px; color: var(--red); font-size: 13px; overflow-wrap: anywhere; }
+.scout-error b { letter-spacing: 0.08em; }
+.dev-reset { border: 1px dashed var(--edge); background: var(--well); color: var(--muted); font: inherit; font-size: 12px; padding: 4px 8px; cursor: pointer; }
+.dev-reset:hover, .dev-reset:focus-visible { color: var(--amber); border-color: var(--amber); }
 .scout p { font-size: 13px; }
 .scout-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: end; }
 .found { display: grid; gap: 16px; margin-top: 16px; }

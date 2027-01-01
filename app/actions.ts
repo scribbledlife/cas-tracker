@@ -9,6 +9,12 @@ import { isDate, weekCount, weekOf } from '@/lib/weeks'
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? '').trim()
 
+// Dev only: refills the AI credits for local testing.
+export async function resetCredits() {
+  if (process.env.NODE_ENV !== 'development') return
+  await query('UPDATE ai_credits SET credits_remaining = credits_total WHERE user_id = $1', [await currentUserId()])
+}
+
 async function own(fd: FormData) {
   const t = await findTracker(str(fd, 'tracker'))
   if (!t) redirect('/')
