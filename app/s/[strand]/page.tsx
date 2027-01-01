@@ -8,10 +8,15 @@ import { Header, Meter, StatePill, Status, telemetry, totalMinutes, type Params 
 
 export const dynamic = 'force-dynamic'
 
-function Form({ section, t, title, strand }: { section: string; t?: Tracker; title?: string; strand?: string }) {
+type Counts = { logs: number; reflections: number; evidence: number; files: number }
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+function Form({ section, t, title, strand, err, counts }: { section: string; t?: Tracker; title?: string; strand?: string; err?: string; counts?: Counts }) {
+  const what = t && counts && [plural(t.weeks, 'week'), plural(counts.logs, 'log'), plural(counts.reflections, 'reflection'), plural(counts.evidence, 'evidence item')]
   return (
     <form action={saveTracker} className="stack module" key={t?.id ?? 'new'}>
       <h2>{t ? `Edit ${t.title}` : 'New experience'}</h2>
+      {err && <p role="alert" className="form-error"><b>ERROR</b> {err}</p>}
       <input type="hidden" name="section" value={section} />
       <input type="hidden" name="tracker" value={t?.id ?? ''} />
       <label>Title <input name="title" required maxLength={60} defaultValue={t?.title ?? title} /></label>
@@ -36,7 +41,7 @@ function Form({ section, t, title, strand }: { section: string; t?: Tracker; tit
       <div className="actions">
         <button className="primary">{t ? 'Save' : 'Create'}</button>
         <a href={`/s/${section}`} className="btn">Cancel</a>
-        {t && <ConfirmButton ask={`Delete ${t.title}? This cannot be undone.`} formAction={deleteTracker} formNoValidate className="danger">Delete</ConfirmButton>}
+        {t && what && counts && <ConfirmButton ask={`Delete "${t.title}"? This will permanently remove ${what.join(', ')}${counts.files ? ` and ${plural(counts.files, 'uploaded file')}` : ''}. This cannot be undone.`} formAction={deleteTracker} formNoValidate className="danger">Delete</ConfirmButton>}
       </div>
     </form>
   )
@@ -56,6 +61,13 @@ export default async function SectionPage({ params, searchParams }: { params: Pr
   }))
 
   const tel = await telemetry(list)
+  const counts = editing && (await query<Counts>(
+    `SELECT (SELECT count(*)::int FROM log_entries WHERE tracker_id = $1) AS logs,
+            (SELECT count(*)::int FROM reflections WHERE tracker_id = $1) AS reflections,
+            (SELECT count(*)::int FROM evidence WHERE tracker_id = $1) AS evidence,
+            (SELECT count(*)::int FROM evidence WHERE tracker_id = $1 AND storage_key IS NOT NULL) AS files`,
+    [editing.id],
+  ))[0]
 
   return (
     <div className="app single">
@@ -65,7 +77,8 @@ export default async function SectionPage({ params, searchParams }: { params: Pr
           <a href="/" className="btn">&lt; Home</a>
           <a href={`/s/${section}?add=1`} className="btn primary">+ New experience</a>
         </div>
-        {sp.add ? <Form section={section} title={sp.title} strand={sp.strand} /> : editing && <Form section={section} t={editing} />}
+        {sp.add ? <Form section={section} title={sp.title} strand={sp.strand} /> : editing && <Form section={section} t={editing} err={sp.err} counts={counts || undefined} />}
+        {sp.err && !editing && <p role="alert" className="form-error"><b>ERROR</b> {sp.err}</p>}
         {cards.length ? (
           <ul className="cards">
             {cards.map(({ t, items, minutes }) => (

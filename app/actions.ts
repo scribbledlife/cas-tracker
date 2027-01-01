@@ -167,16 +167,21 @@ export async function setCompleted(fd: FormData) {
   redirect(`/s/${sectionOf(fd)}?ok=${done ? 'Marked+completed' : 'Reopened'}`)
 }
 
+// One DELETE is atomic, and the foreign keys cascade to logs, reflections, evidence, weeks and outcome links.
+// Uploaded files are removed from disk after the rows are gone, so a failed delete never orphans the rows.
 export async function deleteTracker(fd: FormData) {
   const t = await own(fd)
-  const gone = await query(
-    `DELETE FROM trackers WHERE id = $1
-       AND NOT EXISTS (SELECT 1 FROM log_entries WHERE tracker_id = $1)
-       AND NOT EXISTS (SELECT 1 FROM reflections WHERE tracker_id = $1)
-       AND NOT EXISTS (SELECT 1 FROM evidence WHERE tracker_id = $1) RETURNING id`,
-    [t.id],
-  )
-  redirect(`/s/${sectionOf(fd)}?${new URLSearchParams(gone.length
-    ? { ok: 'Experience deleted' }
-    : { err: 'It has logs, reflections or evidence (Trash counts), so it cannot be deleted.' })}`)
+  const section = sectionOf(fd)
+  const keys = (await query<{ storage_key: string }>('SELECT storage_key FROM evidence WHERE tracker_id = $1 AND storage_key IS NOT NULL', [t.id])).map((r) => r.storage_key)
+  try {
+    await query('DELETE FROM trackers WHERE id = $1', [t.id])
+  } catch (e) {
+    console.error('[delete] experience delete failed:', e instanceof Error ? e.message : e)
+    redirect(`/s/${section}?${new URLSearchParams({ edit: t.id, err: 'Could not delete. Nothing was removed. Try again.' })}`)
+  }
+  const failed = (await Promise.allSettled(keys.map(removeStored))).filter((r) => r.status === 'rejected')
+  failed.forEach((r) => console.error('[delete] file not removed:', r.reason))
+  redirect(`/s/${section}?${new URLSearchParams(failed.length
+    ? { err: `Experience deleted, but ${failed.length} uploaded file${failed.length === 1 ? '' : 's'} could not be removed from disk.` }
+    : { ok: 'Experience deleted' })}`)
 }
