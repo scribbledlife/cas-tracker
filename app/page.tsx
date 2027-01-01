@@ -1,5 +1,7 @@
+import { credits } from '@/lib/ai'
 import { inSection, listTrackers, outcomes, SECTIONS, sectionName } from '@/lib/tracker'
 import { fmtDay, fmtHours, fmtWeek, statusOf, today, weekOf, weekRange } from '@/lib/weeks'
+import { Scout } from './client'
 import { Header, Icon, Leds, Meter, OutcomeList, Status, step, Strands, telemetry, totalMinutes } from './ui'
 
 export const dynamic = 'force-dynamic'
@@ -15,6 +17,7 @@ export default async function Home() {
   const tel = await telemetry(trackers)
   const hours = new Map(await Promise.all(trackers.map(async (t) => [t.id, await totalMinutes(t.id)] as const)))
 
+  const ai = await credits()
   const now = today()
   const running = trackers.filter((t) => statusOf(t, now) === 'ACTIVE')
   const next = trackers.filter((t) => statusOf(t, now) === 'UPCOMING').sort((a, b) => a.start.localeCompare(b.start))
@@ -50,6 +53,7 @@ export default async function Home() {
           ))}
           {!focus.length && <p className="muted">Nothing running or coming up. Open a strand to add an experience.</p>}
         </section>
+        <Scout credits={ai.remaining} total={ai.total} strands={['service', 'creativity', 'activity', 'project'].map((s) => [s, sectionName(s)])} />
         <ul className="tiles">
           {SECTIONS.map((s) => {
             const mine = trackers.filter((t) => inSection(t, s))

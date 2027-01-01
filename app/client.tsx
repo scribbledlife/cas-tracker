@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import type { Idea, Source } from '@/lib/ideas'
 import { LEVELS } from '@/lib/plan'
 import { isDate, weekCount } from '@/lib/weeks'
 
@@ -105,17 +106,22 @@ export function WeekKeys({ week, weeks, base, tab }: { week: number; weeks: numb
   return null
 }
 
-// Posts to the planner and reloads the page on success, so the new roadmap comes from the database.
-function useArchitect(done: string) {
+// One AI request. With `done`, success reloads that page so the new data comes from the database.
+function useAi<T>(path: string, done?: string) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const run = async (body: Record<string, string>) => {
+  const run = async (body: Record<string, string>): Promise<(Partial<T> & { remaining?: number }) | null> => {
     setBusy(true)
     setError('')
-    const res = await fetch('/api/architect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null)
-    if (res?.ok) return location.assign(done)
-    setError((await res?.json().catch(() => null))?.error ?? 'The app did not answer. Is it still running?')
+    const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    if (res?.ok && done) {
+      location.assign(done)
+      return data
+    }
+    if (!res?.ok) setError(data?.error ?? 'The app did not answer. Is it still running?')
     setBusy(false)
+    return data
   }
   return { busy, error, run }
 }
@@ -124,7 +130,7 @@ type ArchitectProps = { tracker: string; done: string; credits: number; brief: {
 
 export function ArchitectForm({ tracker, done, credits, brief, replaces, children }: ArchitectProps) {
   const [level, setLevel] = useState(brief.level || 'beginner')
-  const { busy, error, run } = useArchitect(done)
+  const { busy, error, run } = useAi('/api/architect', done)
   return (
     <form className="stack" onSubmit={(e) => {
       e.preventDefault()
@@ -147,7 +153,7 @@ export function ArchitectForm({ tracker, done, credits, brief, replaces, childre
 }
 
 export function Recalibrate({ tracker, done, credits, weeks }: { tracker: string; done: string; credits: number; weeks: number }) {
-  const { busy, error, run } = useArchitect(done)
+  const { busy, error, run } = useAi('/api/architect', done)
   return (
     <>
       <button type="button" disabled={busy || !credits || !weeks} onClick={() => {
@@ -155,5 +161,65 @@ export function Recalibrate({ tracker, done, credits, weeks }: { tracker: string
       }}>{busy ? 'Recalibrating...' : 'Recalibrate remaining'}</button>
       <p role="alert" className="bad">{error}</p>
     </>
+  )
+}
+
+type Found = { ideas: Idea[]; sources: Source[]; suggestions: string }
+
+const Sources = ({ list }: { list: Source[] }) => list.map((s) => <a key={s.uri} href={s.uri} target="_blank" rel="noopener">{s.title}</a>)
+
+// Results live only in this page: Google does not allow grounded results to be stored.
+export function Scout({ credits, total, strands }: { credits: number; total: number; strands: [string, string][] }) {
+  const [strand, setStrand] = useState('service')
+  const [left, setLeft] = useState(credits)
+  const [found, setFound] = useState<Found & { section: string }>()
+  const { busy, error, run } = useAi<Found>('/api/scout')
+  return (
+    <details className="scout module">
+      <summary><span className="btn">Scout terminal</span><span className="label">AI credits: <b>{left}/{total}</b></span></summary>
+      <form className="stack" onSubmit={async (e) => {
+        e.preventDefault()
+        const fd = new FormData(e.currentTarget)
+        const data = await run({ strand, city: String(fd.get('city')), interests: String(fd.get('interests')), availability: String(fd.get('availability')) })
+        if (data?.remaining !== undefined) setLeft(data.remaining)
+        if (data?.ideas) setFound({ ...(data as Found), section: strand })
+      }}>
+        <div className="actions" role="group" aria-label="Strand">
+          {strands.map(([id, name]) => <button key={id} type="button" aria-pressed={strand === id} onClick={() => setStrand(id)}>{name}</button>)}
+        </div>
+        <div className="scout-fields">
+          <label>City / region <input name="city" required minLength={2} maxLength={80} placeholder="Brampton, ON" /></label>
+          <label>Interests / skills <input name="interests" required minLength={2} maxLength={200} placeholder="Electronics, teaching kids" /></label>
+          <label>Weekly availability (optional) <input name="availability" maxLength={100} placeholder="3 hours, Saturdays" /></label>
+        </div>
+        <div><button className="primary" disabled={busy || !left}>{busy ? 'Scouting...' : 'Run scout'}</button></div>
+        <p role="alert" className="bad">{error}</p>
+        <p className="muted">{left ? 'Uses 1 credit, also when a search is rejected as not CAS.' : 'No AI credits left.'} Your answers are sent to Google. Leave out your name, school and address.</p>
+      </form>
+      {found && (
+        <section aria-label="Scout results" aria-live="polite" className="found">
+          <ul className="ideas">
+            {found.ideas.map((x) => (
+              <li key={x.title} className="idea">
+                <h3>{x.title}</h3>
+                <p className="muted">{x.organization}</p>
+                <p>{x.summary}</p>
+                <dl>
+                  <div><dt>Unpaid</dt><dd className={x.unpaid ? 'good' : 'bad'}>{x.unpaid ? '[YES]' : '[CHECK]'}</dd></div>
+                  <div><dt>Need</dt><dd>{x.need}</dd></div>
+                  <div><dt>Outcomes</dt><dd>{x.outcomes.length ? x.outcomes.map((n) => <span key={n} className="tag">LO{n}</span>) : 'None matched'}</dd></div>
+                  <div><dt>Sources</dt><dd>{x.sources.length ? <Sources list={x.sources} /> : 'Not linked to one page. See all sources below.'}</dd></div>
+                </dl>
+                <a href={`/s/${found.section}?${new URLSearchParams({ add: '1', title: x.title, strand: x.strand })}`} target="_blank" className="btn primary">Initialize tracker<span className="sr"> for {x.title}, opens in a new tab</span></a>
+              </li>
+            ))}
+          </ul>
+          <p className="all-sources"><span className="label">All sources</span> <Sources list={found.sources} /></p>
+          {/* Google requires its search suggestions to be shown unchanged. The sandbox keeps its HTML away from the app. */}
+          {found.suggestions && <iframe title="Google Search suggestions" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={`<meta name="color-scheme" content="dark"><base target="_blank">${found.suggestions}`} />}
+          <p className="muted">The compliance check is an AI estimate. Confirm the details with the organization, and the fit with your CAS coordinator. Leaving this page clears the results.</p>
+        </section>
+      )}
+    </details>
   )
 }

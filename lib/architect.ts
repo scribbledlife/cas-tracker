@@ -1,29 +1,19 @@
 import { GoogleGenAI, ThinkingLevel } from '@google/genai'
+import { MODEL } from './ai'
 import { query } from './db'
 import { parsePlan, type WeekPlan } from './plan'
-import { currentUserId, outcomes, type Tracker } from './tracker'
-
-// gemini-2.5-flash was retired on 2026-12-01. Google routes it to this model.
-const MODEL = 'gemini-3.5-flash-lite'
+import { outcomes, type Tracker } from './tracker'
 
 export type Brief = { goal: string; level: string; gear: string }
-export type Credits = { remaining: number; total: number }
-
-export const canPlan = (t: Tracker) => t.strands.some((s) => s === 'creativity' || s === 'activity')
 
 export const weekPlans = (trackerId: string) =>
   query<WeekPlan>('SELECT week_no AS week, objective, suggested_evidence AS evidence, target_outcome AS outcome FROM week_plans WHERE tracker_id = $1 ORDER BY week_no', [trackerId])
 
-export async function credits() {
-  const [row] = await query<Credits>('SELECT credits_remaining AS remaining, credits_total AS total FROM ai_credits WHERE user_id = $1', [await currentUserId()])
-  return row ?? { remaining: 0, total: 0 }
-}
-
-// Taken before the call and in one statement, so parallel requests cannot spend the same credit.
-export const takeCredit = async () =>
-  (await query('UPDATE ai_credits SET credits_remaining = credits_remaining - 1 WHERE user_id = $1 AND credits_remaining > 0 RETURNING user_id', [await currentUserId()])).length > 0
-export const refundCredit = async () =>
-  query('UPDATE ai_credits SET credits_remaining = least(credits_total, credits_remaining + 1) WHERE user_id = $1', [await currentUserId()])
+// Extra planning rules for the strands this experience belongs to
+const focus = (t: Tracker) => [
+  t.strands.includes('service') && 'This is Service: milestones are about community outreach and understanding the need, preparation, carrying out the service, and reflecting on its impact, in that order over the weeks. Work with the community or organization, not for show. Do not plan self-taught skill tutorials. Evidence showing other people needs their consent.',
+  t.project && 'This is a CAS Project: plan for teamwork and shared roles, moving through investigation, preparation, action, reflection and demonstration.',
+].filter(Boolean).join('\n')
 
 export async function askArchitect(t: Tracker, brief: Brief, weeks: number[], history: { week: number; hoursLogged: number; objective: string | null }[]) {
   const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY })
@@ -41,6 +31,7 @@ Otherwise return isCas true, an empty reason, and exactly one entry for each num
 - objective: one concrete milestone, at most 25 words, realistic for weeklyGoalHours, skillLevel and gear. Build on earlier weeks.
 - suggestedEvidence: one thing to photograph, film, save or write that proves it, at most 15 words.
 - targetOutcome: the best matching IB learning outcome number, or null if none fits. Vary them across weeks.
+${focus(t)}
 Outcomes: ${(await outcomes()).map((o) => `${o.id} ${o.label}`).join('; ')}.
 Plain text only. The student does and documents the work: never write reflections or claim anything has been done.`,
       responseMimeType: 'application/json',

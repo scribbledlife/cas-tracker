@@ -8,18 +8,18 @@ import { Header, Meter, StatePill, Status, telemetry, totalMinutes, type Params 
 
 export const dynamic = 'force-dynamic'
 
-function Form({ section, t }: { section: string; t?: Tracker }) {
+function Form({ section, t, title, strand }: { section: string; t?: Tracker; title?: string; strand?: string }) {
   return (
     <form action={saveTracker} className="stack module" key={t?.id ?? 'new'}>
       <h2>{t ? `Edit ${t.title}` : 'New experience'}</h2>
       <input type="hidden" name="section" value={section} />
       <input type="hidden" name="tracker" value={t?.id ?? ''} />
-      <label>Title <input name="title" required maxLength={60} defaultValue={t?.title} /></label>
+      <label>Title <input name="title" required maxLength={60} defaultValue={t?.title ?? title} /></label>
       <fieldset>
         <legend>Strands</legend>
         {STRANDS.map((s) => (
           <label key={s} className="check">
-            <input type="checkbox" name="strand" value={s} defaultChecked={t ? t.strands.includes(s) : s === section} />
+            <input type="checkbox" name="strand" value={s} defaultChecked={t ? t.strands.includes(s) : s === section || s === strand} />
             {sectionName(s)}
           </label>
         ))}
@@ -65,7 +65,7 @@ export default async function SectionPage({ params, searchParams }: { params: Pr
           <a href="/" className="btn">&lt; Home</a>
           <a href={`/s/${section}?add=1`} className="btn primary">+ New experience</a>
         </div>
-        {sp.add ? <Form section={section} /> : editing && <Form section={section} t={editing} />}
+        {sp.add ? <Form section={section} title={sp.title} strand={sp.strand} /> : editing && <Form section={section} t={editing} />}
         {cards.length ? (
           <ul className="cards">
             {cards.map(({ t, items, minutes }) => (

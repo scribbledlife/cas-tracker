@@ -180,6 +180,27 @@ fieldset { border: 1px solid var(--line); padding: 8px 16px 16px; min-width: 0; 
 .objective dt { flex: 0 0 72px; color: var(--muted); }
 .objective dd { margin: 0; }
 
+/* scout terminal */
+.scout { padding: 16px; }
+.scout summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; cursor: pointer; list-style: none; }
+.scout summary::-webkit-details-marker { display: none; }
+.scout summary b { color: var(--amber); }
+.scout summary:hover .btn, .scout[open] summary .btn { border-color: var(--amber); }
+.scout[open] summary .btn { color: var(--amber); background: var(--well); }
+.scout .stack { padding: 16px 0 0; }
+.scout p { font-size: 13px; }
+.scout-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: end; }
+.found { display: grid; gap: 16px; margin-top: 16px; }
+.ideas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.idea { display: grid; grid-template-rows: auto auto auto 1fr auto; gap: 8px; justify-items: start; padding: 16px; border: 1px solid var(--line); background: var(--well); overflow-wrap: anywhere; }
+.idea h3 { font-size: 15px; }
+.idea dl { font-size: 13px; }
+.idea dl > div { display: flex; gap: 8px; }
+.idea dt { flex: 0 0 72px; color: var(--muted); }
+.idea dd { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.all-sources { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.found iframe { width: 100%; height: 64px; border: 1px solid var(--line); }
+
 /* session history */
 .log { padding: 16px; overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; border: 1px solid var(--line); background: var(--well); }
@@ -310,6 +331,7 @@ pre.thumb { padding: 8px; overflow: hidden; font: 11px/16px var(--mono), monospa
   .weeks { display: flex; overflow-x: auto; padding: 4px 4px 8px; }
   .focus-row { grid-template-columns: minmax(0, 1fr); }
   .focus-row .btn { justify-self: start; }
+  .scout-fields, .ideas { grid-template-columns: minmax(0, 1fr); }
   .cards li { flex-direction: column; }
   .card-actions { display: flex; }
   .weeks li { flex: 0 0 216px; }

@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation'
-import { canPlan, credits, weekPlans } from '@/lib/architect'
+import { credits } from '@/lib/ai'
+import { weekPlans } from '@/lib/architect'
 import { query } from '@/lib/db'
 import { allEvidence, CATEGORIES, MIME } from '@/lib/evidence'
 import { findTracker, outcomes, sectionName } from '@/lib/tracker'
@@ -52,7 +53,7 @@ export default async function TrackerPage({ params, searchParams }: { params: Pr
   const ai = await credits()
   const plans = await weekPlans(t.id)
   const plan = plans.find((p) => p.week === week)
-  const plannable = canPlan(t) && status !== 'COMPLETED'
+  const plannable = status !== 'COMPLETED'
   const open = openWeeks(t, now, new Set(logs.map((l) => weekOf(l.date, t.start, t.end) as number)))
   const here = `${base}?week=${week}${reflect ? '&tab=reflect' : ''}`
 
